@@ -1,0 +1,59 @@
+(ns babashka.tmux.hazards-test
+  "tmux argv hazards. Each test fails without the handling it names."
+  (:require [babashka.fs :as fs]
+            [babashka.tmux :as t]
+            [babashka.tmux.test-util :as u :refer [*server*]]
+            [clojure.test :refer [deftest is testing use-fixtures]]))
+
+(use-fixtures :each u/with-server)
+
+(deftest trailing-semicolon-test
+  (let [{:keys [session-id pane-id]} (u/session!)]
+    (testing "literal text"
+      (t/send-keys! *server* pane-id "SELECT 1;" {:literal? true})
+      (is (u/screen-contains? *server* pane-id "SELECT 1;")))
+    (testing "an option value"
+      (t/set-option! *server* "@v" "a;" {:scope :global})
+      (is (= "a;" (t/show-option *server* "@v" {:scope :global}))))
+    (testing "an option value ending in backslash and ;"
+      (doseq [n (range 1 4)]
+        (let [v (str "a" (apply str (repeat n "\\")) ";")]
+          (t/set-option! *server* "@w" v {:scope :global})
+          (is (= v (t/query *server* nil "#{@w}"))))))
+    (testing "a window name"
+      (let [{:keys [window-id]} (t/new-window! *server* {:target session-id :name "w;" :cmd ["cat"]})]
+        (is (= "w;" (:name (first (filter #(= window-id (:id %)) (t/list-windows *server* {:target session-id}))))))))
+    (testing "an environment value no longer breaks the command"
+      (let [{p :pane-id} (t/new-window! *server* {:target session-id
+                                                   :env {"BBT_E" "x;"}
+                                                   :shell "echo \"[$BBT_E]\"; cat"})]
+        (is (u/screen-contains? *server* p "[x;]"))))
+    (testing "a command argument"
+      (let [{p :pane-id} (t/new-window! *server* {:target session-id :cmd ["sh" "-c" "echo semi; cat;"]})]
+        (is (u/screen-contains? *server* p "semi"))))))
+
+(deftest hash-in-start-dir-test
+  (testing "# in a start directory is not expanded as a format (#h is the hostname)"
+    (let [parent (fs/create-temp-dir)
+          dir (str (fs/canonicalize (fs/create-dirs (fs/path parent "a#hb"))))]
+      (try
+        (let [{:keys [pane-id]} (u/session! {:cwd dir})]
+          (is (= dir (str (fs/canonicalize (:current-path (t/pane *server* pane-id)))))))
+        (finally (fs/delete-tree parent))))))
+
+(deftest single-item-command-test
+  (testing "a one-item :cmd runs that program even with spaces in its path"
+    (let [parent (fs/create-temp-dir)
+          dir (fs/create-dirs (fs/path parent "dir with space"))
+          prog (str (fs/path dir "prog.sh"))]
+      (spit prog "#!/bin/sh\necho single-item-ok\nexec cat\n")
+      (fs/set-posix-file-permissions prog "rwxr-xr-x")
+      (try
+        (let [{:keys [pane-id]} (u/session! {:cmd [prog]})]
+          (is (u/screen-contains? *server* pane-id "single-item-ok")))
+        (finally (fs/delete-tree parent))))))
+
+(deftest default-server-not-used-test
+  (testing "test servers run on their own socket with an empty config"
+    (u/session!)
+    (is (re-find #"bbtmux-test-" (:socket-path (t/server-info *server*))))))
