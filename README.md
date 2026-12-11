@@ -1,6 +1,216 @@
 # babashka.tmux
 
-Drive [tmux](https://github.com/tmux/tmux) from babashka: create sessions, send
-input, capture panes, and wait for output.
+Drive [tmux](https://github.com/tmux/tmux) from babashka: create sessions,
+windows and panes, send input, capture output, and manage buffers, options,
+environment and hooks.
+
+The library runs the `tmux` binary with an argument vector for each call.
+Nothing goes through a shell. It covers tmux itself and knows nothing about
+the programs running in panes.
 
 Experimental. The API is not stable.
+
+## Install
+
+```clojure
+;; bb.edn
+{:deps {io.github.joshrotenberg/babashka.tmux
+        {:git/url "https://github.com/joshrotenberg/babashka.tmux"
+         :git/sha "<sha>"}}}
+```
+
+Requires tmux on `PATH` (tested with 3.4 and 3.8). Works on the JVM too, with
+`babashka/process` and `babashka/fs` from `deps.edn`.
+
+## Quick start
+
+```clojure
+(require '[babashka.tmux :as tmux])
+
+(def srv {:socket-name "demo"})
+
+(def ids (tmux/new-session! srv {:name "work" :width 120 :height 40 :cmd ["bash"]}))
+;;=> {:session-id "$0", :window-id "@0", :pane-id "%0"}
+
+(tmux/send-keys! srv (:pane-id ids) "echo hello" {:literal? true})
+(tmux/send-keys! srv (:pane-id ids) "Enter")
+(tmux/capture-pane srv (:pane-id ids))
+;;=> the screen as a string, one line per row
+
+(tmux/kill-server! srv)
+```
+
+## Servers
+
+Every function takes a server map first.
+
+| Key | Meaning |
+|---|---|
+| `:socket-name` | `tmux -L name` |
+| `:socket-path` | `tmux -S path` |
+| `:config` | `tmux -f file`. Defaults to `/dev/null` when a socket is given, so the user's configuration and plugins are not loaded. `:config nil` loads the default file. |
+| `:tmux` | the tmux binary, default `"tmux"` |
+| `:env`, `:extra-env` | environment of the tmux process (replace, add); a server started by the call inherits it |
+
+`{}` is the default server, with no socket or config arguments.
+
+```clojure
+(tmux/start-server! srv)       ; and keep it up with no sessions
+(tmux/server-running? srv)     ;=> true
+(tmux/server-info srv)         ;=> {:pid 6491, :start-time 1797012782, :version "3.8", :socket-path "..."}
+(tmux/kill-server! srv)        ;=> true, and removes the socket file
+```
+
+Socket paths longer than the OS limit (about 104 bytes on macOS) fail before
+tmux runs.
+
+## Targets and ids
+
+Functions that create objects return their ids: `$` sessions, `@` windows,
+`%` panes. Prefer them to names and indexes. Any tmux target string works.
+`exact` builds `=name`, which matches a name exactly instead of by prefix:
+
+```clojure
+(tmux/has-session? srv (tmux/exact "work"))
+```
+
+tmux reuses pane ids after a server restart. `pane-identity` adds the
+server's pid and start time, and `same-pane?` checks it:
+
+```clojure
+(def id (tmux/pane-identity srv "%0"))
+(tmux/same-pane? srv id) ;=> false once the server has restarted
+```
+
+## Sessions, windows and panes
+
+```clojure
+(tmux/new-session! srv {:name "s" :window-name "main" :cwd "/tmp"
+                        :cmd ["vim" "notes.md"] :env {"EDITOR" "vim"}})
+(tmux/new-window! srv {:target "$0" :name "logs" :shell "tail -f app.log"})
+(tmux/split-window! srv "%0" {:horizontal? true :size "30%" :cmd ["htop"]})
+
+(tmux/list-sessions srv)
+(tmux/list-windows srv {:target "$0"})
+(tmux/list-panes srv {:all? true})
+(tmux/pane srv "%1")
+;;=> {:id "%1", :width 36, :height 40, :pid 7012, :current-command "htop",
+;;    :dead? false, :cursor-x 0, ...}
+```
+
+Pane commands are `:cmd` (an argv vector) or `:shell` (a string run by
+`sh -c`). A one-item `:cmd` is shell-quoted, because tmux runs a single
+argument through `sh -c`.
+
+New windows and panes do not take focus unless `:select? true`.
+
+List functions take `:fields` (a subset of the keys in `tmux/fields`),
+`:extra` (your own formats) and `:filter` (a tmux filter format):
+
+```clojure
+(tmux/list-panes srv {:all? true
+                      :fields [:id :current-command]
+                      :extra {:owner "#{@owner}"}
+                      :filter "#{==:#{pane_current_command},vim}"})
+```
+
+Also: `kill-session!`, `rename-session!`, `kill-window!`, `rename-window!`,
+`select-window!`, `move-window!`, `renumber-windows!`, `swap-window!`,
+`link-window!`, `unlink-window!`, `respawn-window!`, `rotate-window!`,
+`resize-window!`, `select-layout!`, `next-layout!`, `kill-pane!`,
+`select-pane!`, `set-pane-title!`, `set-pane-input!`, `swap-pane!`,
+`join-pane!`, `move-pane!`, `break-pane!`, `resize-pane!`, `respawn-pane!`,
+`pipe-pane!`, `clear-history!`.
+
+## Input and output
+
+```clojure
+(tmux/send-keys! srv "%0" ["ls" "Space" "-la" "Enter"])   ; key names
+(tmux/send-keys! srv "%0" "SELECT 1;" {:literal? true})    ; text
+(tmux/send-keys! srv "%0" "C-c")
+
+(tmux/capture-pane srv "%0")                               ; visible screen
+(tmux/capture-pane srv "%0" {:start "-" :join? true})      ; all scrollback, wrapped lines joined
+(tmux/capture-pane srv "%0" {:escapes? true})              ; with colours
+```
+
+Long or multiline text goes through a buffer, over stdin rather than argv:
+
+```clojure
+(tmux/load-buffer! srv "line one\nline two\n" {:name "msg"})
+(tmux/paste-buffer! srv "%0" {:name "msg" :bracketed? true :keep-lf? true :delete? true})
+```
+
+Also: `set-buffer!`, `show-buffer`, `save-buffer!`, `list-buffers`,
+`delete-buffer!`.
+
+## Options, environment and hooks
+
+```clojure
+(tmux/set-option! srv "remain-on-exit" "on" {:scope :pane :target "%0"})
+(tmux/set-option! srv "@owner" "me" {:scope :global})
+(tmux/show-option srv "@owner" {:scope :global})  ;=> "me"
+(tmux/show-options srv {:scope :server})          ;=> {"buffer-limit" "50", ...}
+
+(tmux/set-environment! srv "API_URL" "http://localhost:3000" {:target "$0"})
+(tmux/show-environment srv {:global? true})
+
+(tmux/set-hook! srv "pane-died" "run-shell 'notify-send died'" {:scope :global-window})
+(tmux/show-hooks srv {:scope :global-window})
+```
+
+Scopes: `:server`, `:global`, `:session` (default), `:window`,
+`:global-window`, `:pane`.
+
+## Formats, channels and raw commands
+
+```clojure
+(tmux/query srv "%0" "#{pane_current_path} #{pane_pid}")
+
+(tmux/wait-for! srv "built")                  ; blocks until signalled
+(tmux/wait-for! srv "built" {:signal? true})
+
+(tmux/tmux! srv "display-message" "-p" "a" ";" "display-message" "-p" "b")
+;;=> "a\nb\n"
+```
+
+`tmux!` runs any command. A `";"` argument separates commands.
+
+## Errors
+
+A failed command throws `ex-info`:
+
+```clojure
+{:type :babashka.tmux/error   ; or :babashka.tmux/no-server
+ :cmd ["tmux" "-L" "demo" "-f" "/dev/null" "capture-pane" "-p" "-t" "%9"]
+ :exit 1
+ :out ""
+ :err "can't find pane: %9\n"}
+```
+
+`no-server?` tests for `:babashka.tmux/no-server`. List functions return
+`[]` and predicates return false when no server is running.
+
+## argv handling
+
+These are handled for every call:
+
+- tmux reads an argument ending in `;` as a command separator. Such
+  arguments get a backslash before the final `;`, which tmux removes.
+- tmux expands formats in start directories, so `#` in `:cwd` is doubled.
+- A one-item `:cmd` is shell-quoted (see above).
+- `load-buffer!` passes text on stdin.
+
+## Development
+
+```sh
+bb test
+clj-kondo --lint src test
+```
+
+Tests start private tmux servers on random sockets with an empty config, and
+never touch the default server.
+
+## License
+
+MIT
