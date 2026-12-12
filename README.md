@@ -176,6 +176,75 @@ Scopes: `:server`, `:global`, `:session` (default), `:window`,
 
 `tmux!` runs any command. A `";"` argument separates commands.
 
+## Pane input and output
+
+`babashka.tmux.io` watches one pane and delivers text to it. Both sides are
+pluggable: write your own sources, handlers and input strategies, or use the
+built-in ones.
+
+```clojure
+(require '[babashka.tmux.io :as io])
+
+(def w (io/watch srv "%0"
+         {:sources  [(io/capture-source {:interval-ms 100})]
+          :handlers {:ready (io/compose (io/strip-ansi)
+                                        (io/stable {:ms 500})
+                                        (io/matcher {:prompt #"(?m)^\$ *$"}))}
+          :on-event (fn [handler-key event] (prn handler-key (:type event)))}))
+
+;; block until the screen is stable and shows a prompt
+(io/await w :ready (fn [[_ st m]] (and (:stable? st) (get-in m [:matches :prompt])))
+          {:timeout-ms 10000})
+
+(io/send! srv "%0" "echo hello" (io/submit (io/sanitize (io/paste))))
+;;=> {:status :submitted}
+
+(io/stop! w)
+```
+
+**Events** are maps with `:type`, `:pane` and `:at`. Sources emit `:screen`,
+`:tick`, `:output` and `:exit`; handlers add their own.
+
+**Sources** are `(fn [{:keys [server pane]} emit!] stop-fn)`.
+
+- `capture-source` polls the screen. It emits `:screen` on change, `:tick`
+  otherwise, and `:exit` when the program exits or the pane is gone.
+- `pipe-source` streams raw output through `pipe-pane` as `:output`.
+
+**Handlers** are `{:init (fn [ctx] state) :handle (fn [state event] {:state s :emit [...]})}`,
+built with `handler` and `result`. `compose` runs handlers as a pipeline;
+built-in handlers forward what they receive.
+
+- `strip-ansi` removes escape sequences.
+- `diff` emits `:changed` rows.
+- `stable` emits `:stable` after a quiet period.
+- `matcher` emits `:match`/`:unmatch` for named regex, substring or function rules.
+- `recorder` writes events to a file.
+
+`read-events` and `replay` run handlers over recorded events without tmux:
+
+```clojure
+(io/replay (io/matcher {:done "DONE"}) (io/read-events "session.edn"))
+;;=> {:state {:matches {:done "DONE"}}, :emitted [...]}
+```
+
+**Watchers** handle events in order on one thread. Read handler state with
+`state`, block on it with `await`, or wait for an event with `next-event`.
+Both throw `ex-info` with `:type :babashka.tmux.io/timeout`.
+
+**Input strategies** are `(fn [server pane text] result)`, called by `send!`.
+
+- `keys` types text with `send-keys -l`, optionally in chunks.
+- `paste` loads the text over stdin and pastes it, bracketed when the program
+  asked for it, with LF kept.
+- `sanitize` normalizes line endings and rejects control characters.
+- `submit` delivers, optionally waits for `:verify` and checks `:guard`, then
+  sends Enter. It returns `:not-sent`, `:sent-not-submitted`, `:submitted` or
+  `:indeterminate`.
+
+Handlers for specific programs, such as agent TUIs, belong in separate
+libraries built on these interfaces.
+
 ## Errors
 
 A failed command throws `ex-info`:
