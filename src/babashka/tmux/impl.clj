@@ -112,8 +112,12 @@
         (into (opt "-S" socket-path))
         (into (opt "-f" config)))))
 
-(defn base-argv [server]
-  (into [(or (:tmux server) "tmux")] (server-args server)))
+(defn base-argv
+  "The tmux binary and global arguments. `-u` keeps tmux from replacing
+  non-ASCII characters and tabs in its output with `_` when the
+  environment does not name a UTF-8 locale."
+  [server]
+  (into [(or (:tmux server) "tmux") "-u"] (server-args server)))
 
 ;;;; Errors
 
@@ -140,31 +144,69 @@
 
 ;;;; Running
 
+(def sep
+  "A command separator in an argument vector. A `\";\"` string is data."
+  ::sep)
+
+(defn separators
+  "Replace `\";\"` strings in `args` with `sep`, for the raw interfaces where
+  `\";\"` separates commands."
+  [args]
+  (mapv #(if (= ";" %) sep %) args))
+
+(defn control-safe?
+  "True when `args` can be sent on one control mode command line."
+  [args]
+  (not-any? #(and (string? %) (re-find #"[\n\r\u0000]" %)) args))
+
+(defn- run-process
+  [server args {:keys [in escape?] :or {escape? true}}]
+  (check-socket-path! server)
+  (let [args (mapv (fn [a] (cond (= sep a) ";"
+                                  escape? (escape-arg a)
+                                  :else a))
+                   args)
+        argv (into (base-argv server) args)
+        opts (cond-> {:out :string :err :string :continue true}
+               (some? in) (assoc :in in)
+               (:env server) (assoc :env (:env server))
+               (:extra-env server) (assoc :extra-env (:extra-env server)))
+        {:keys [exit out err]} @(apply p/process opts argv)]
+    (if (zero? exit)
+      out
+      (throw (ex-info (str "tmux: " (str/trim (str err)))
+                      {:type (error-type err)
+                       :cmd argv
+                       :exit exit
+                       :out out
+                       :err err})))))
+
+(def ^:private subprocess-only
+  ;; kill-server ends the control client before it can answer. show-buffer
+  ;; output must be exact, and control mode adds a final newline.
+  #{"kill-server" "show-buffer"})
+
 (defn run
-  "Run tmux with `args` against `server`. Every argument is escaped with
-  `escape-arg` unless `:escape? false`; an argument that is exactly `;` is
-  kept as a command separator. Returns stdout. Throws `ex-info` on a nonzero
-  exit with `:type`, `:cmd`, `:exit`, `:out` and `:err`."
+  "Run tmux with `args` against `server` and return stdout. Throws
+  `ex-info` on failure with `:type`, `:cmd`, `:exit`, `:out` and `:err`.
+
+  With `:control` in the server map (a connection from
+  `babashka.tmux.control/connect`), the command goes over that connection,
+  unless it needs stdin, uses `:escape? false`, has an argument containing
+  LF, CR or NUL, or is `kill-server` or `show-buffer`; those run as a
+  subprocess.
+
+  `sep` in `args` separates commands. For a subprocess every other argument
+  is escaped with `escape-arg` unless `:escape? false`, so a `\";\"` string is
+  passed as data."
   ([server args] (run server args nil))
-  ([server args {:keys [in escape?] :or {escape? true}}]
-   (check-socket-path! server)
-   (let [args (if escape?
-                (mapv (fn [a] (let [a (str a)] (if (= ";" a) a (escape-arg a)))) args)
-                (mapv str args))
-         argv (into (base-argv server) args)
-         opts (cond-> {:out :string :err :string :continue true}
-                (some? in) (assoc :in in)
-                (:env server) (assoc :env (:env server))
-                (:extra-env server) (assoc :extra-env (:extra-env server)))
-         {:keys [exit out err]} @(apply p/process opts argv)]
-     (if (zero? exit)
-       out
-       (throw (ex-info (str "tmux: " (str/trim (str err)))
-                       {:type (error-type err)
-                        :cmd argv
-                        :exit exit
-                        :out out
-                        :err err}))))))
+  ([server args {:keys [in escape?] :or {escape? true} :as opts}]
+   (let [args (mapv #(if (= sep %) % (str %)) args)
+         control (:control server)]
+     (if (and control (nil? in) escape? (control-safe? args)
+              (not (subprocess-only (first args))))
+       ((:run control) args)
+       (run-process server args opts)))))
 
 ;;;; Formats
 
@@ -213,8 +255,18 @@
   [^String v]
   (cond
     (and (>= (count v) 2) (str/starts-with? v "\"") (str/ends-with? v "\""))
-    (-> (subs v 1 (dec (count v)))
-        (str/replace #"\\(.)" "$1"))
+    ;; tmux escapes \t, \n, \r, control bytes as \ooo, and \ " $ with a
+    ;; backslash.
+    (str/replace (subs v 1 (dec (count v)))
+                 #"\\([0-7]{3}|.)"
+                 (fn [[_ e]]
+                   (case e
+                     "t" "\t"
+                     "n" "\n"
+                     "r" "\r"
+                     (if (= 3 (count e))
+                       (str (char (Integer/parseInt e 8)))
+                       e))))
 
     (and (>= (count v) 2) (str/starts-with? v "'") (str/ends-with? v "'"))
     (subs v 1 (dec (count v)))
@@ -245,6 +297,23 @@
                        (let [i (str/index-of line "=")]
                          [(subs line 0 i) (subs line (inc i))])))))
         (str/split-lines (str out))))
+
+(defn complete-utf8-length
+  "The length of the longest prefix of `bs` (up to `n` bytes) that does not
+  end inside a UTF-8 sequence."
+  [^bytes bs n]
+  (loop [i (dec n) back 0]
+    (if (or (< i 0) (> back 3))
+      n
+      (let [b (bit-and (aget bs i) 0xff)]
+        (cond
+          (< b 0x80) n
+          (= 0x80 (bit-and b 0xc0)) (recur (dec i) (inc back))
+          :else (let [len (cond (= 0xc0 (bit-and b 0xe0)) 2
+                                (= 0xe0 (bit-and b 0xf0)) 3
+                                (= 0xf0 (bit-and b 0xf8)) 4
+                                :else 1)]
+                  (if (>= (- n i) len) n i)))))))
 
 ;;;; Socket files
 
