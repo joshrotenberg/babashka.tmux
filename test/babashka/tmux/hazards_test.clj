@@ -37,8 +37,13 @@
     (let [parent (fs/create-temp-dir)
           dir (str (fs/canonicalize (fs/create-dirs (fs/path parent "a#hb"))))]
       (try
-        (let [{:keys [pane-id]} (u/session! {:cwd dir})]
-          (is (= dir (str (fs/canonicalize (:current-path (t/pane *server* pane-id)))))))
+        ;; The program prints its own cwd. pane_current_path is read from the
+        ;; process and can lag behind on Linux right after the pane starts.
+        (let [{:keys [pane-id session-id]} (u/session! {:cwd dir :cmd ["sh" "-c" "pwd -P; exec cat"]
+                                                        :width 200})]
+          (is (u/screen-contains? *server* pane-id (str dir "\n")))
+          (is (= dir (str (fs/canonicalize (:path (first (t/list-sessions *server*)))))))
+          (is session-id))
         (finally (fs/delete-tree parent))))))
 
 (deftest single-item-command-test
