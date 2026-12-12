@@ -19,7 +19,7 @@ Experimental. The API is not stable.
          :git/sha "<sha>"}}}
 ```
 
-Requires tmux on `PATH` (tested with 3.4 and 3.8). Works on the JVM too, with
+Requires tmux on `PATH` (tested with 3.6 and 3.8). Works on the JVM too, with
 `babashka/process` and `babashka/fs` from `deps.edn`.
 
 ## Quick start
