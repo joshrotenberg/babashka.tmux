@@ -35,6 +35,8 @@ jobs:
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      BB_VERSION: '1.13.231'
     permissions:
       contents: read
     steps:
@@ -48,7 +50,14 @@ jobs:
           java-version: "21"
       - uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
         with:
-          bb: '1.13.231'
+          bb: ${{ env.BB_VERSION }}
+      - name: Restore matching JVM and build dependencies from main
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+          key: deps-v1-${{ runner.os }}-${{ runner.arch }}-jvm-${{ env.BB_VERSION }}-${{ hashFiles('bb.edn', 'deps.edn') }}
       - name: Build pinned tmux
         run: |
           sudo apt-get update

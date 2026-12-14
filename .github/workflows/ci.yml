@@ -61,6 +61,9 @@ jobs:
             ~/.m2/repository
             ~/.gitlibs
           key: deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.runtime }}-${{ env.BB_VERSION }}-${{ hashFiles('bb.edn', 'deps.edn') }}
+          # Reuse unchanged downloads when a task or dependency changes.
+          restore-keys: |
+            deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.runtime }}-${{ env.BB_VERSION }}-
 
       - name: Prepare test dependencies
         run: script/prepare-test-deps "${{ matrix.runtime }}"

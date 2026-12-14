@@ -1293,8 +1293,10 @@ tests on 3.8 and runs the JVM suite on 3.8. macOS uses Homebrew's current
 tmux. The jobs log the versions they run.
 
 CI caches Maven and Git dependencies by OS, architecture, runtime,
-Babashka version and the contents of `bb.edn` and `deps.edn`. On a cache
-miss, the preparation step downloads the dependencies. If preparation
+Babashka version and the contents of `bb.edn` and `deps.edn`. When either
+file changes, CI can reuse earlier downloads for the same platform and
+runtime. Release builds only restore an exact JVM cache match from
+`main`. Preparation fetches any missing dependencies. If preparation
 fails, CI waits 5 seconds and prefetches the requested classpath from Maven
 Central's alternate endpoint (`repo.maven.apache.org`). This fills the
 shared local Maven cache for the test runner or build tools, then CI checks the
