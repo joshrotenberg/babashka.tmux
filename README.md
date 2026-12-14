@@ -12,6 +12,10 @@ Experimental. The API is not stable.
 
 ## Install
 
+Use the current Git coordinate below on both Babashka and JVM Clojure.
+The [naming proposal and compatibility checks](NAMING.md) cover a possible
+future change. Existing callers need no migration.
+
 ```clojure
 ;; bb.edn
 {:deps {io.github.joshrotenberg/babashka.tmux
