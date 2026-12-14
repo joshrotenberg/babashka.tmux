@@ -220,10 +220,31 @@
         (when-not (= :exit (:type event)) (recur))))
     (finally (deliver done true))))
 
+(defn- protocol-line-reader
+  "Return a function that reads LF-delimited control lines. BufferedReader's
+  readLine would also consume CR, which can be part of a format value."
+  [^java.io.Reader reader]
+  (let [buf (char-array 8192)
+        pending (StringBuilder.)]
+    (fn []
+      (loop [start 0]
+        (let [end (.indexOf pending "\n" (int start))]
+          (if (neg? end)
+            (let [offset (.length pending)
+                  n (.read reader buf)]
+              ;; EOF during a line is a disconnect, not a complete reply.
+              (when (pos? n)
+                (.append pending buf 0 n)
+                (recur offset)))
+            (let [line (.substring pending 0 end)]
+              (.delete pending 0 (inc end))
+              line)))))))
+
 (defn- read-responses
-  [{:keys [^java.io.BufferedReader reader ^LinkedBlockingQueue pending
+  [{:keys [reader ^LinkedBlockingQueue pending
            ^LinkedBlockingQueue notifications listeners ready]}]
-  (let [notify (fn [n]
+  (let [next-line (protocol-line-reader reader)
+        notify (fn [n]
                  ;; Snapshot listeners on receipt. Reserve the last queue slot
                  ;; for :exit. Blocking here could deadlock a listener's query.
                  (let [fs @listeners]
@@ -233,7 +254,7 @@
                      (.add notifications [fs n]))))
         carry (volatile! {})]
     (loop [block nil]
-      (when-let [line (.readLine reader)]
+      (when-let [line (next-line)]
         (cond
           ;; Pane content can look like a guard. Match the opening timestamp,
           ;; command number and flags before ending the response.

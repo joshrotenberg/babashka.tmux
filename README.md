@@ -375,9 +375,12 @@ List functions take `:fields` (a subset of the keys in `tmux/fields`),
                       :filter "#{==:#{pane_current_command},vim}"})
 ```
 
-List and lookup results preserve line breaks inside fields, including paths
-and user options. An empty string field becomes `nil`. An empty projection
-(`:fields []` without `:extra`) returns one empty map per matching object.
+List and lookup results preserve line breaks in paths and user options.
+Control mode splits replies on LF only, preserving carriage returns in
+format values just as a subprocess does. tmux 3.5a itself renders a carriage
+return as the two characters `\r`. An empty string field becomes `nil`. An
+empty projection (`:fields []` without `:extra`) returns one empty map per
+matching object.
 
 Also: `kill-session!`, `rename-session!`, `kill-window!`, `rename-window!`,
 `select-window!`, `move-window!`, `renumber-windows!`, `swap-window!`,
