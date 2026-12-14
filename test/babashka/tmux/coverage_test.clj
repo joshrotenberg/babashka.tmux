@@ -22,7 +22,7 @@
         public (into (set (map str (keys (ns-publics 'babashka.tmux))))
                      (map #(str "control/" %) (keys (ns-publics 'babashka.tmux.control))))]
     (is (= (count rows) (count commands)) "command names are unique")
-    (is (= 68 (count (filter :functions (vals commands)))))
+    (is (= 69 (count (filter :functions (vals commands)))))
     (is (empty? (remove public (mapcat :functions (vals commands)))))
     (t/with-temp-server [srv]
       (let [{s :session-id} (t/new-session! srv {:cmd ["cat"]})
@@ -44,9 +44,10 @@
             (is (contains? actual command) command)
             (doseq [letter flags]
               (let [flag (str "-" letter)
-                    optional? (contains? #{["capture-pane" "-M"] ["display-message" "-C"]}
-                                         [command flag])
+                    absent-on ({["capture-pane" "-M"] #{"3.5a"}
+                                ["display-message" "-C"] #{"3.5a"}
+                                ["display-panes" "-b"] #{"3.8"}} [command flag])
                     supported? (t/supports-flag? srv command flag)]
-                (when (or (not optional?) (#{"3.5a" "3.7c" "3.8"} version))
-                  (is (= (not (and optional? (= version "3.5a"))) supported?)
+                (when (or (nil? absent-on) (#{"3.5a" "3.7c" "3.8"} version))
+                  (is (= (not (contains? absent-on version)) supported?)
                       (str command " " flag)))))))))))

@@ -1,7 +1,7 @@
 # tmux command coverage
 
 The 3.5a, 3.7c and 3.8 releases advertise 90, 91 and 92 commands respectively.
-Of the 92 distinct command names, 68 have dedicated entry points here.
+Of the 92 distinct command names, 69 have dedicated entry points here.
 Use [tmux! or batch!](README.md#formats-channels-and-raw-commands) for
 commands marked **raw** and for flags outside a wrapper's scope.
 
@@ -30,9 +30,10 @@ function docstring for the Clojure options.
 - The capability predicates describe what tmux advertises. For example,
   3.5a accepts `split-window -p 40` but omits `-p` from its help. Use
   `(tmux/split-window! srv pane {:size "40%"})` for the portable `-l` form.
-- `display-panes -t` targets a client in 3.5a and 3.7c and a pane in 3.8.
-  A check for the flag alone cannot distinguish these meanings. Inspect
-  `:usage` from `list-commands`. The 3.8 usage also includes `-s source-window`.
+- [Interactive pane selection](README.md#interactive-pane-selection) checks
+  the advertised meaning of `display-panes -t`. On 3.5a and 3.7c the target
+  is a client and `-b` returns immediately. On 3.8 the target is a pane,
+  the command returns immediately and the picker is shared with other viewers.
 - `new-pane` has different positioning and styling options across releases.
   The portable way to split a window is `split-window!`.
 - Use `:scope :window` with `set-option!` and `show-options` for the usual
@@ -62,7 +63,7 @@ function docstring for the Clojure options.
 | `detach-client` | `detach-client!` | `ast` |
 | `display-menu` | raw | — |
 | `display-message` | `display-message!`, `query`, `session`, `window`, `pane`, `server-info`, `pane-identity`, `same-pane?` | `cCdlNpt` |
-| `display-panes` | raw | — |
+| `display-panes` | `display-panes!` | `bdt` |
 | `display-popup` | raw | — |
 | `find-window` | raw | — |
 | `has-session` | `has-session?` | `t` |
@@ -139,15 +140,12 @@ function docstring for the Clojure options.
 
 ## Priorities for further wrappers
 
-1. **Interactive pane selection.** Keep pickers separate from
-   [marking and finding panes](README.md#pane-marks). Test the destination
-   change for `display-panes` with an attached terminal.
-2. **Prompts, menus and popups.** Test on an attached terminal using a
+1. **Prompts, menus and popups.** Test on an attached terminal using a
    private pseudo-terminal. Cover cancellation, client loss and quoting of
    command templates. A control connection alone cannot show a user a menu.
-3. **New pane types.** Check the advertised options and test creation,
+2. **New pane types.** Check the advertised options and test creation,
    position, focus, movement and cleanup before exposing each feature.
-4. **Shell and conditional commands.** Keep these raw until the API can
+3. **Shell and conditional commands.** Keep these raw until the API can
    distinguish trusted shell text, tmux formats, argv and nested tmux
    commands. `if-shell -F` tests a format. Ordinary `if-shell` runs a shell.
    Cover both branches, quoting, asynchronous completion and errors without

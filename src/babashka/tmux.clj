@@ -299,8 +299,9 @@
     (throw (ex-info "Expected an attached client name" {:type ::invalid-target})))
   (impl/checked-argv [client])
   (or (some #(when (= client (:name %)) %)
-            (list-clients server {:fields [:name :readonly?]
+            (list-clients server {:fields [:name :tty :readonly?]
                                   :extra {:session-id "#{session_id}"
+                                          :pane-id "#{pane_id}"
                                           :control-mode "#{client_control_mode}"}}))
       (throw (ex-info "Client is not attached" {:type ::client-not-found :client client}))))
 
@@ -340,6 +341,43 @@
                    (into switches)
                    (into (opt "-d" delay-ms))
                    (conj "--" text)))
+     nil)))
+
+(defn display-panes!
+  "Start the interactive pane picker for an attached terminal named by
+  :name from list-clients. Optional :duration-ms is a positive integer.
+  Returns nil on acceptance, before the user chooses or cancels.
+
+  With a target-client this is a client overlay. With a target-pane
+  tmux enters a shared mode in the terminal's active pane and may zoom
+  the window. Client detach and focus changes can race the lookup."
+  ([server client] (display-panes! server client nil))
+  ([server client {:keys [duration-ms]}]
+   (when (and (some? duration-ms)
+              (not (and (integer? duration-ms) (<= 1 duration-ms Integer/MAX_VALUE))))
+     (throw (ex-info "Expected a positive duration in milliseconds" {:type ::invalid-argument})))
+   (let [{:keys [tty readonly? control-mode pane-id]} (attached-client server client)
+         usage (:usage (command-info server "display-panes"))
+         ;; The meaning of -t changed in tmux 3.8. Never guess from the
+         ;; flag alone or fall back to the caller's current pane.
+         overlay? (str/includes? (or usage "") "[-t target-client]")
+         pane? (str/includes? (or usage "") "[-t target-pane]")]
+     (when (or (= "1" control-mode) (str/blank? tty))
+       (throw (ex-info "Pane selection requires a terminal client"
+                       {:type ::invalid-target :client client})))
+     (when readonly?
+       (throw (ex-info "Client is read-only" {:type ::read-only-client :client client})))
+     (check-sender! server)
+     (when-not (and (not= overlay? pane?)
+                    (or (not overlay?) (usage-flag? usage "-b"))
+                    (or (nil? duration-ms) (usage-flag? usage "-d")))
+       (throw (ex-info "Unsupported display-panes usage"
+                       {:type ::unsupported :command "display-panes" :usage usage})))
+     (when (and pane? (str/blank? pane-id))
+       (throw (ex-info "Client has no active pane" {:type ::invalid-target :client client})))
+     (impl/run server (-> ["display-panes" "-t" (if overlay? client pane-id)]
+                          (into (flag "-b" overlay?))
+                          (into (opt "-d" duration-ms))))
      nil)))
 
 (defn show-messages

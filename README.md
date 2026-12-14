@@ -439,6 +439,39 @@ wrapper checks it before and after sending the command.
 Omitting `:client` uses tmux's current client. On a control connection that
 can switch which session the connection watches.
 
+### Interactive pane selection
+
+`display-panes!` shows pane numbers to a user at an attached terminal.
+Pass the exact client `:name` from `list-clients`. A control connection
+can request a picker for a terminal. Control and read-only clients cannot
+be the destination.
+
+```clojure
+(when-let [client (some (fn [{:keys [name tty readonly?]}]
+                          (when (and tty (not readonly?)) name))
+                        (tmux/list-clients srv {:target "$0"}))]
+  (tmux/display-panes! srv client {:duration-ms 3000}))
+```
+
+Press the number of a pane to select it. The picker returns `nil` on
+acceptance, before the user acts. Omit `:duration-ms` to use tmux's
+`display-panes-time`, or pass a positive integer. Use `select-pane!`
+to change focus directly. Custom command templates remain available
+through `tmux!`.
+
+The driver checks the target type advertised by `list-commands`.
+
+- On tmux 3.5a and 3.7c the picker is a client overlay. Another overlay
+  can prevent it from appearing. Escape dismisses it and can also reach
+  the program in the active pane.
+- On tmux 3.8 the picker runs in the terminal's active pane. It can
+  temporarily zoom the window and is visible to other viewers. Escape
+  cancels it. If the terminal detaches, the mode can persist until
+  expiry. Use a finite duration on shared servers.
+
+A missing client raises `:babashka.tmux/client-not-found`. The terminal
+can detach or change focus between the lookup and the command.
+
 ### Client messages and history
 
 `display-message!` takes an exact client name from `list-clients`. For a

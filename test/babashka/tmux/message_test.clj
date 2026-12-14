@@ -68,20 +68,12 @@
         (#{"3.7c" "3.8"} version)
         (is (some #(str/includes? % "command: show-messages") (t/show-messages srv)))))))
 
-(defn- attach-terminal! [outer srv session]
-  ;; The outer pane is a real pseudo-terminal, independent of the test
-  ;; runner's stdin. Explicitly target the inner server's private socket.
-  (:pane-id (t/new-session! outer
-                            {:cmd ["env" "TMUX=" "TMUX_PANE=" "TERM=xterm-256color"
-                                   "tmux" "-u" "-S" (:socket-path srv) "-f" "/dev/null"
-                                   "attach-session" "-t" session]})))
-
 (deftest terminal-status-and-history
   (t/with-temp-server [srv]
     (t/with-temp-server [outer]
       (let [{a :session-id} (t/new-session! srv {:name "alpha" :cmd ["cat"]})
             {b :session-id} (t/new-session! srv {:name "beta" :cmd ["cat"]})
-            pane (attach-terminal! outer srv b)
+            pane (u/attach-terminal! outer srv b)
             client (u/eventually #(some :tty (t/list-clients srv {:target b})))
             literal "-status #{session_name} %Y 雪;"
             expanded "session beta"]
