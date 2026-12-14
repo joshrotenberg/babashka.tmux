@@ -455,16 +455,15 @@
          (into (impl/env-args env))
          (into (impl/command-args opts))))))
 
-(defn- popup-result [server argv]
-  ;; tmux forwards the popup's status on an unattached command client.
+(defn- job-result [server argv]
+  ;; tmux forwards the job's status on an unattached command client.
   ;; Preserve diagnostics, timeouts and other transport failures as errors.
   (try
-    (impl/run (dissoc server :control) argv)
-    {:exit 0}
+    {:exit 0 :out (impl/run (dissoc server :control) argv)}
     (catch clojure.lang.ExceptionInfo e
-      (let [{:keys [type exit err]} (ex-data e)]
+      (let [{:keys [type exit err out]} (ex-data e)]
         (if (and (= ::error type) (integer? exit) (= "" err))
-          {:exit exit}
+          {:exit exit :out out}
           (throw e))))))
 
 (defn display-popup!
@@ -487,7 +486,9 @@
                        width (conj "-w") height (conj "-h") cwd (conj "-d")
                        (seq env) (conj "-e") title (conj "-T")
                        (#{:exit :success} close-on) (conj "-E")))
-     (future (popup-result server (into ["display-popup" "-c" client "-t" pane-id] args))))))
+     (future
+       (select-keys (job-result server (into ["display-popup" "-c" client "-t" pane-id] args))
+                    [:exit])))))
 
 (defn clear-overlay!
   "Dismiss the named terminal's current overlay, including a running
@@ -1626,7 +1627,45 @@
      (throw (ex-info "Expected a tmux configuration string" {})))
    (impl/run server (conj (source-args opts) "-") {:in config})))
 
-;;;; Conditionals
+;;;; Server jobs and conditionals
+
+(defn- shell-job-command [{:keys [cmd shell cwd include-stderr?] :as opts}]
+  (when-not (and (map? opts)
+                 (every? #{:cmd :shell :cwd :include-stderr? :timeout-ms} (keys opts))
+                 (or (and (nil? shell) (vector? cmd) (seq cmd) (every? string? cmd)
+                          (not (str/blank? (first cmd))) (not (str/starts-with? (first cmd) "-")))
+                     (and (nil? cmd) (string? shell) (not (str/blank? shell))))
+                 (or (nil? cwd) (and (string? cwd) (str/starts-with? cwd "/")))
+                 (or (nil? include-stderr?) (boolean? include-stderr?)))
+    (throw (ex-info "Expected :cmd or :shell, optional absolute :cwd, :include-stderr? and :timeout-ms"
+                    {:type ::invalid-argument})))
+  (when (contains? opts :timeout-ms) (impl/check-timeout! (:timeout-ms opts)))
+  ;; Native -c silently falls back to home on failure. Extra run-shell
+  ;; arguments are format parameters on newer versions, never process argv.
+  (let [script (str (when cwd (str "cd " (impl/shell-quote cwd) " || exit 1\n"))
+                    (if cmd (str "exec " (str/join " " (map impl/shell-quote cmd))) shell))]
+    ;; A doubled hash before '[' survives format expansion as two hashes.
+    (str/replace script "#" "#{a:35}")))
+
+(defn run-shell!
+  "Run a foreground job on the tmux server using a separate client.
+  Supply :cmd (a nonempty vector of strings for an external program)
+  or :shell (trusted shell text). Both keep tmux formats literal.
+  Options: absolute :cwd, :include-stderr? (requires -E), :timeout-ms.
+  Returns {:exit n :out text}. tmux adds line endings and includes the
+  command in its diagnostic for nonzero exits. A timeout stops the client,
+  but the server job may continue."
+  [server {:keys [include-stderr?] :as opts}]
+  (let [script (shell-job-command opts)
+        argv (impl/checked-argv (-> ["run-shell"]
+                                    (into (flag "-E" include-stderr?))
+                                    (conj "--" script)))]
+    (if include-stderr?
+      (require-flags! server "run-shell" ["-E"])
+      (when-not (supports-command? server "run-shell")
+        (throw (ex-info "tmux does not advertise run-shell" {:type ::unsupported :command "run-shell"}))))
+    (check-sender! server)
+    (job-result (merge server (select-keys opts [:timeout-ms])) argv)))
 
 (defn if-format!
   "Test a trusted fmt at an exact pane ID and return the chosen command's

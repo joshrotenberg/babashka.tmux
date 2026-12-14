@@ -793,6 +793,45 @@ Load only trusted tmux configuration. It can run shell commands.
 `source-file!` accepts a path or vector of paths. `source-string!` uses stdin.
 `:parse-only? true` checks syntax without running the commands.
 
+### Server jobs
+
+`run-shell!` runs a foreground job on the tmux server and waits for
+the result. It uses a separate tmux client so other calls can keep using
+a control connection. No attached terminal is needed.
+
+```clojure
+(tmux/with-temp-server [srv]
+  (tmux/new-session! srv {:cmd ["cat"]})
+  [(tmux/run-shell! srv {:cmd ["printf" "%s" "$HOME #{pane_id}"]})
+   (tmux/run-shell! srv {:shell "printf '%s' \"$PWD\"" :cwd "/"})])
+;;=> [{:exit 0 :out "$HOME #{pane_id}\n"} {:exit 0 :out "/\n"}]
+```
+
+Choose exactly one command form.
+
+- `:cmd` takes a vector of strings for an external program and its arguments.
+  tmux runs one shell string, so the driver quotes each argument and uses
+  `exec`. Use a path such as `./-tool` for an executable starting with a dash.
+- `:shell` takes trusted shell text, including shell builtins and pipelines.
+  Both forms keep tmux formats literal. The shell still interprets shell
+  syntax in `:shell`.
+
+An optional `:cwd` must be an absolute path. The job changes directory
+before running the command and exits with status 1 if that fails. Native
+`run-shell -c` can silently fall back to the home directory.
+
+`:out` is tmux's text output. tmux adds a newline to an unterminated
+line. It discards stderr by default. Set `:include-stderr? true` to merge
+stderr into `:out` on 3.7c and 3.8. This requires `run-shell -E` and raises
+`:babashka.tmux/unsupported` on 3.5a. A failed job returns its status in
+`:exit` and tmux appends a diagnostic that can include the entire command.
+Avoid secrets in command arguments and logs.
+
+tmux errors and timeouts throw. A `:timeout-ms` override limits how long
+the client waits. The server job can continue after a timeout. To keep a
+result while doing other work, call `run-shell!` inside a Clojure `future`.
+The raw `-b` and `-t` flags can put output into a pane's view mode.
+
 ### Format conditions
 
 `if-format!` asks tmux to choose one command in the context of an exact
@@ -848,6 +887,7 @@ The following behavior was checked with tmux 3.5a, 3.7c and 3.8.
 | `display-message!` text | Expands formats and time without `-l` | Uses `-l` unless passed `fmt` |
 | `command-prompt!` label and initial text | Splits on commas and expands time and formats | Literal single-line strings |
 | `if-format!` condition | Tests the expanded format with `if-shell -F` | Requires `fmt` |
+| `run-shell!` command and directory | Expands formats in command text and, on 3.8, `-c` | Preserves literal hashes and checks the directory with `cd` |
 | `display-menu!` title and labels | Expands formats and renders styles | Literal by default, accepts `fmt` |
 | `display-popup!` title and working directory | Expands formats and renders title styles | Literal by default, accepts `fmt` |
 | `break-pane!` name and paste buffer names | No expansion | Plain strings |
@@ -1043,9 +1083,10 @@ notifications as they happen.
 - [Terminal prompts](#terminal-prompts), [interactive menus](#interactive-menus)
   and [terminal popups](#terminal-popups) use a separate process so the
   connection remains available while tmux waits for the user.
-- `source-file`, `if-shell` and their aliases `source` and `if` use a separate
-  client, including in `control/command!`. Nested commands can generate
-  extra replies that would be mistaken for responses to concurrent calls.
+- `source-file`, `if-shell`, `run-shell` and their aliases `source`, `if` and
+  `run` use a separate client, including in `control/command!`. Nested
+  commands can generate extra replies that would be mistaken for
+  responses to concurrent calls.
   Pass explicit targets when using raw commands. With raw `if-shell -t`
   the target applies only to the condition. [Format conditions](#format-conditions)
   set the default pane for the selected command as well.

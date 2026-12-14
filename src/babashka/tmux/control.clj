@@ -175,7 +175,7 @@
          (for [cmd (split-commands args)]
            ;; A nested command can emit its own reply block, which would
            ;; otherwise consume the next concurrent caller's promise.
-           (if (#{"source-file" "source" "if-shell" "if"} (first cmd))
+           (if (#{"source-file" "source" "if-shell" "if" "run-shell" "run"} (first cmd))
              (do
                (when-not (open? conn)
                  (throw (ex-info "Control connection is closed" {:type ::closed})))
@@ -188,7 +188,7 @@
   they run one after another and their output is concatenated. Errors throw
   the same `ex-info` as `babashka.tmux` (`:type :babashka.tmux/error`).
 
-  `source-file`, `if-shell` and their aliases use a separate client
+  `source-file`, `if-shell`, `run-shell` and their aliases use a separate client
   because nested commands generate extra reply blocks. Supply explicit
   targets when the client context matters. Options: `:timeout-ms` per command
   (default 30000)."

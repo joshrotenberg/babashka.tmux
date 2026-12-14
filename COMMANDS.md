@@ -1,7 +1,7 @@
 # tmux command coverage
 
 The 3.5a, 3.7c and 3.8 releases advertise 90, 91 and 92 commands respectively.
-Of the 92 distinct command names, 74 have dedicated entry points here.
+Of the 92 distinct command names, 75 have dedicated entry points here.
 Use [tmux! or batch!](README.md#formats-channels-and-raw-commands) for
 commands marked **raw** and for flags outside a wrapper's scope.
 
@@ -30,6 +30,11 @@ function docstring for the Clojure options.
 - The capability predicates describe what tmux advertises. For example,
   3.5a accepts `split-window -p 40` but omits `-p` from its help. Use
   `(tmux/split-window! srv pane {:size "40%"})` for the portable `-l` form.
+- [Server jobs](README.md#server-jobs) use one shell string on all three
+  releases. Extra `run-shell` arguments on 3.7c and 3.8 are tmux format
+  parameters. The driver quotes each `:cmd` argument and uses a checked
+  `cd` for `:cwd`. Only 3.7c and 3.8 advertise `-E` to include stderr.
+  Background jobs, pane output and nested tmux commands remain raw.
 - [Format conditions](README.md#format-conditions) use `if-shell -F` inside
   `source-file -t` so both the condition and the selected command use
   the same pane. Raw `if-shell` and `if` use a separate client to isolate
@@ -122,7 +127,7 @@ function docstring for the Clojure options.
 | `respawn-pane` | `respawn-pane!` | `cekt` |
 | `respawn-window` | `respawn-window!` | `cekt` |
 | `rotate-window` | `rotate-window!` | `DtU` |
-| `run-shell` | raw | — |
+| `run-shell` | `run-shell!` | `E` |
 | `save-buffer` | `save-buffer!` | `ab` |
 | `select-layout` | `select-layout!` | `t` |
 | `select-pane` | `select-pane!`, `mark-pane!`, `clear-pane-mark!`, `set-pane-title!`, `set-pane-input!` | `dDeLmMRtTUZ` |
@@ -156,6 +161,6 @@ function docstring for the Clojure options.
 
 ## Priorities for further wrappers
 
-**Shell commands.** Ordinary `if-shell` and `run-shell` remain raw. Check
-how tmux expands trusted shell text, how it handles argv on each version,
-and how foreground and background jobs report completion and errors.
+**Shell conditions.** Ordinary `if-shell` remains raw. Check literal shell
+text and argv, exit status, target context and branch errors on each
+release. Keep background completion distinct from foreground results.

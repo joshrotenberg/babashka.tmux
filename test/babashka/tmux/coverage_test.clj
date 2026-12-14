@@ -22,7 +22,7 @@
         public (into (set (map str (keys (ns-publics 'babashka.tmux))))
                      (map #(str "control/" %) (keys (ns-publics 'babashka.tmux.control))))]
     (is (= (count rows) (count commands)) "command names are unique")
-    (is (= 74 (count (filter :functions (vals commands)))))
+    (is (= 75 (count (filter :functions (vals commands)))))
     (is (empty? (remove public (mapcat :functions (vals commands)))))
     (t/with-temp-server [srv]
       (let [{s :session-id} (t/new-session! srv {:cmd ["cat"]})
@@ -47,6 +47,7 @@
               (let [flag (str "-" letter)
                     absent-on ({["capture-pane" "-M"] #{"3.5a"}
                                 ["display-message" "-C"] #{"3.5a"}
+                                ["run-shell" "-E"] #{"3.5a"}
                                 ["new-pane" "-d"] #{"3.8"}
                                 ["move-pane" "-X"] #{"3.5a" "3.7c"}
                                 ["move-pane" "-Y"] #{"3.5a" "3.7c"}
