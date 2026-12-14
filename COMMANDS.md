@@ -39,6 +39,10 @@ function docstring for the Clojure options.
   `source-file -t` so both the condition and the selected command use
   the same pane. Raw `if-shell` and `if` use a separate client to isolate
   nested command replies on all three releases.
+- [Shell conditions](README.md#shell-conditions) use the exit status of
+  a foreground job. The driver uses `if-shell -F` to check the pane ID
+  before starting the job and again before running the selected command.
+  Background conditions (`-b`) remain raw.
 - [Terminal prompts](README.md#terminal-prompts) ask for one line.
   On 3.5a and 3.7c the native command can keep waiting after the terminal
   detaches. The wrapper checks the client name and PID while waiting.
@@ -83,12 +87,12 @@ function docstring for the Clojure options.
 | `delete-buffer` | `delete-buffer!` | `b` |
 | `detach-client` | `detach-client!` | `ast` |
 | `display-menu` | `display-menu!` | `ctT` |
-| `display-message` | `display-message!`, `command-prompt!`, `if-format!`, `query`, `session`, `window`, `pane`, `server-info`, `pane-identity`, `same-pane?` | `cCdlNpt` |
+| `display-message` | `display-message!`, `command-prompt!`, `if-format!`, `if-shell!`, `query`, `session`, `window`, `pane`, `server-info`, `pane-identity`, `same-pane?` | `cCdlNpt` |
 | `display-panes` | `display-panes!` | `bdt` |
 | `display-popup` | `display-popup!`, `clear-overlay!` | `cCdeEhtTw` |
 | `find-window` | raw | — |
 | `has-session` | `has-session?` | `t` |
-| `if-shell` | `if-format!` | `F` |
+| `if-shell` | `if-format!`, `if-shell!` | `F` |
 | `join-pane` | `join-pane!` | `bdfhlstv` |
 | `kill-pane` | `kill-pane!` | `at` |
 | `kill-server` | `kill-server!` | — |
@@ -147,7 +151,7 @@ function docstring for the Clojure options.
 | `show-options` | `show-options`, `show-option` | `Agpqstvw` |
 | `show-prompt-history` | raw | — |
 | `show-window-options` | raw | — |
-| `source-file` | `source-file!`, `source-string!`, `command-prompt!`, `if-format!` | `Fnqtv` |
+| `source-file` | `source-file!`, `source-string!`, `command-prompt!`, `if-format!`, `if-shell!` | `Fnqtv` |
 | `split-window` | `split-window!` | `bcdefFhlPtvZ` |
 | `start-server` | `start-server!` | — |
 | `suspend-client` | raw | — |
@@ -158,9 +162,3 @@ function docstring for the Clojure options.
 | `unbind-key` | `unbind-key!` | `qT` |
 | `unlink-window` | `unlink-window!` | `kt` |
 | `wait-for` | `wait-for!` | `LSU` |
-
-## Priorities for further wrappers
-
-**Shell conditions.** Ordinary `if-shell` remains raw. Check literal shell
-text and argv, exit status, target context and branch errors on each
-release. Keep background completion distinct from foreground results.

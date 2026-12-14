@@ -865,6 +865,41 @@ ID inside tmux because a missing target can otherwise select the active
 pane. A dedicated client runs the conditional, so client-specific formats
 can differ from those on an attached control connection.
 
+### Shell conditions
+
+Use `if-shell!` to choose a tmux command based on a program's exit status.
+The test runs on the tmux server and the chosen command defaults to the
+specified pane. For example, check for an executable before sending a
+status message.
+
+```clojure
+(tmux/with-temp-server [srv]
+  (let [{p :pane-id} (tmux/new-session! srv {:cmd ["cat"]})]
+    (tmux/if-shell! srv p {:cwd "/" :cmd ["test" "-x" "bin/sh"]}
+                    ["display-message" "-p" "#{pane_id} has a shell"]
+                    ["display-message" "-p" "Shell unavailable"])))
+;;=> "%0 has a shell\n"
+```
+
+Use `:cmd` for an external program or `:shell` for trusted shell text,
+as in [server jobs](#server-jobs). The driver preserves literal tmux
+formats in both. Supply an absolute `:cwd` when the directory matters.
+The test runs separately from the program in the pane.
+
+Exit zero selects the first command. Any other exit, including failure
+to change directory or start the requested program, selects the second.
+tmux discards the test's output. The call returns the selected command's
+stdout, or `""` if the test fails and you omit the second command.
+Errors from the selected tmux command throw.
+
+The driver checks the exact pane ID before starting the test and again
+before running a branch. If the pane disappears while the test runs,
+the branch raises `:babashka.tmux/pane-not-found` instead of acting on
+the active pane. The test may already have had side effects. A
+`:timeout-ms` override limits the wait and cannot guarantee cancellation.
+The call waits for completion on a separate client. Use a Clojure `future`
+to keep working while waiting for the result.
+
 ## Literal text and tmux formats
 
 Plain names, titles and paths in the table below keep their literal hashes.
@@ -887,7 +922,7 @@ The following behavior was checked with tmux 3.5a, 3.7c and 3.8.
 | `display-message!` text | Expands formats and time without `-l` | Uses `-l` unless passed `fmt` |
 | `command-prompt!` label and initial text | Splits on commas and expands time and formats | Literal single-line strings |
 | `if-format!` condition | Tests the expanded format with `if-shell -F` | Requires `fmt` |
-| `run-shell!` command and directory | Expands formats in command text and, on 3.8, `-c` | Preserves literal hashes and checks the directory with `cd` |
+| `run-shell!` and `if-shell!` command and directory | Expands formats in command text and, on 3.8, `run-shell -c` | Preserves literal hashes and checks the directory with `cd` |
 | `display-menu!` title and labels | Expands formats and renders styles | Literal by default, accepts `fmt` |
 | `display-popup!` title and working directory | Expands formats and renders title styles | Literal by default, accepts `fmt` |
 | `break-pane!` name and paste buffer names | No expansion | Plain strings |
@@ -1089,7 +1124,8 @@ notifications as they happen.
   responses to concurrent calls.
   Pass explicit targets when using raw commands. With raw `if-shell -t`
   the target applies only to the condition. [Format conditions](#format-conditions)
-  set the default pane for the selected command as well.
+  and [shell conditions](#shell-conditions) also set the default pane for
+  the selected command.
 - Notifications are delivered in order on a separate thread. A listener can
   query the same connection or call `control/close!` from a callback.
   Keep callbacks short. When the queue reaches the `:notification-limit`

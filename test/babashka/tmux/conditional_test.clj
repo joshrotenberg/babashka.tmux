@@ -1,6 +1,8 @@
 (ns babashka.tmux.conditional-test
-  (:require [babashka.tmux :as t]
+  (:require [babashka.fs :as fs]
+            [babashka.tmux :as t]
             [babashka.tmux.control :as c]
+            [babashka.tmux.test-util :as u]
             [clojure.test :refer [deftest is testing]]))
 
 (defn- failure [f]
@@ -44,6 +46,79 @@
       (c/with-connection [conn srv {:session s :read-only? true}]
         (is (= ::t/read-only-client
                (:type (failure #(t/if-format! (c/server conn) p (t/fmt "1") write)))))))))
+
+(deftest shell-branches
+  (t/with-temp-server [srv]
+    (let [{s :session-id p :pane-id} (t/new-session! srv {:cmd ["cat"]})
+          {q :pane-id} (t/split-window! srv p {:cmd ["cat"]})
+          query ["display-message" "-p" "#{pane_id}"]
+          root (fs/create-temp-dir)
+          dir (fs/path root "test's #{pane_id} #[style]")
+          payload "'\" ; $HOME $(echo bad) #{pane_id} ##[x] %1 %% \\ 雪"]
+      (try
+        (fs/create-dirs dir)
+        (c/with-connection [conn srv {:session s}]
+          (doseq [server [srv (c/server conn)]]
+            (testing "only the exit status selects a branch, with the inactive pane as default"
+              (is (= (str q "\n") (t/if-shell! server q {:shell "printf ignored\nexit 0"}
+                                               query (show "wrong"))))
+              (is (= (str q "\n") (t/if-shell! server q {:shell "echo ignored >&2; exit 7"}
+                                               (show "wrong") query)))
+              (is (= "" (t/if-shell! server q {:shell "false"} (show "wrong"))))
+              (is (= (str p "\n") (t/if-shell! server q {:shell "true"}
+                                               ["display-message" "-p" "-t" p "#{pane_id}"]))))
+            (testing "literal argv, directory and selected command arguments"
+              (let [path (fs/path dir "proof")
+                    value (str payload "\nsecond\rline")
+                    opts {:cwd (str dir) :cmd ["sh" "-c" "printf %s \"$1\" >proof" "sh" value]}]
+                (is (= (str payload "\n") (t/if-shell! server q opts (show payload))))
+                (is (= value (slurp (str path))))
+                (fs/delete path)
+                (is (= "missing\n" (t/if-shell! server q (assoc opts :cwd (str path))
+                                                 (show "wrong") (show "missing"))))
+                (is (= ::t/pane-not-found
+                       (:type (failure #(t/if-shell! server "%99999" opts (show "wrong"))))))
+                (is (not (fs/exists? path)))))
+            (testing "selected command failures propagate"
+              (is (= ::t/error (:type (failure #(t/if-shell! server p {:shell "false"}
+                                                              (show "ok") ["kill-pane" "-t" "%99999"])))))
+              (is (= p (t/query server p "#{pane_id}")))))
+          (testing "a job cannot redirect its branch when its pane disappears"
+            (doseq [status [0 7]]
+              (let [{id :pane-id} (t/split-window! srv p {:cmd ["cat"]})
+                    server (c/server conn)
+                    channel (str "release-" status)
+                    opts {:cmd ["sh" "-c" "touch \"$2\"; tmux -S \"$1\" wait-for \"$2\"; exit \"$3\""
+                                "sh" (:socket-path srv) channel (str status)]
+                          :cwd (str root) :timeout-ms 8000}
+                    write ["set-buffer" "-b" "check" "bad"]
+                    job (future (failure #(t/if-shell! server id opts write write)))]
+                (is (u/eventually #(fs/exists? (fs/path root channel))))
+                (is (not (realized? job)))
+                (is (= p (t/query server p "#{pane_id}")))
+                (t/set-buffer! srv "before" {:name "check"})
+                (t/kill-pane! srv id)
+                (t/wait-for! srv channel {:signal? true})
+                (is (= ::t/pane-not-found (:type (deref job 5000 :timeout))))
+                (is (= "before" (t/show-buffer srv {:name "check"}))))))
+          (is (= ::t/timeout
+                 (:type (failure #(t/if-shell! srv p {:cmd ["sleep" "1"] :timeout-ms 25}
+                                               (show "done")))))))
+        (c/with-connection [observer srv {:session s :read-only? true}]
+          (is (= ::t/read-only-client
+                 (:type (failure #(t/if-shell! (c/server observer) p {:shell "true"} query))))))
+        (finally (fs/delete-tree root))))))
+
+(deftest shell-condition-validation
+  (let [ok (show "ok")]
+    (doseq [opts [nil "true" (t/fmt "1") {} {:shell (t/fmt "true")} {:cmd ["true"] :shell "true"}
+                  {:cmd []} {:cmd ["echo" "\u0000"]} {:shell "true" :cwd "relative"}
+                  {:shell "true" :include-stderr? true} {:shell "true" :background? true}]]
+      (is (= ::t/invalid-argument (:type (failure #(t/if-shell! {} "%0" opts ok))))))
+    (is (= ::t/invalid-target (:type (failure #(t/if-shell! {} "@1" {:shell "true"} ok)))))
+    (is (= ::t/invalid-argument (:type (failure #(t/if-shell! {} "%0" {:shell "true"} ok [])))))
+    (with-redefs [t/list-commands (constantly [])]
+      (is (= ::t/unsupported (:type (failure #(t/if-shell! {} "%0" {:shell "true"} ok))))))))
 
 (deftest conditional-control-replies
   (t/with-temp-server [srv]
