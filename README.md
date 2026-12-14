@@ -149,6 +149,11 @@ Functions that create objects return their ids: `$` sessions, `@` windows,
 (tmux/has-session? srv (tmux/exact "work"))
 ```
 
+`has-session?` returns `false` when tmux reports no running server or
+no matching session. Other failures, including socket permission errors,
+throw. If a lookup fails, keep any saved session state until you can
+check again.
+
 tmux reuses pane ids after a server restart. `pane-identity` adds the
 server's pid and start time, and `same-pane?` checks it:
 

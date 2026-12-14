@@ -19,6 +19,16 @@
     (is (= 1 (:exit (ex-data e))))
     (is (vector? (:cmd (ex-data e))))))
 
+(deftest session-lookup-failure-test
+  ;; tmux exits 1 for both a missing session and a failed connection.
+  ;; A non-directory component reliably produces ENOTDIR, even as root.
+  (let [error (try (t/has-session? {:socket-path "/dev/null/socket"} "=work")
+                   nil
+                   (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+    (is (= :babashka.tmux/error (:type error)))
+    (is (= 1 (:exit error)))
+    (is (seq (:err error)))))
+
 (deftest start-and-kill-test
   (t/start-server! *server*)
   (is (t/server-running? *server*) "exit-empty is off, so an empty server stays up")
