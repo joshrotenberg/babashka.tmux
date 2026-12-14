@@ -1,0 +1,1 @@
+{:deps {io.github.joshrotenberg/clj-tmux {:local/root "../.."}}}

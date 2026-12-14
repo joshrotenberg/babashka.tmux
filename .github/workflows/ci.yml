@@ -76,19 +76,29 @@ jobs:
         if: matrix.runtime == 'babashka'
         run: script/test bb test
 
+      - name: Check downstream namespace compatibility
+        if: matrix.tmux == '3.8'
+        working-directory: test/consumer
+        run: |
+          if [ "${{ matrix.runtime }}" = jvm ]; then
+            ../../script/test bb clojure -M smoke.clj
+          else
+            ../../script/test bb --config deps.edn smoke.clj
+          fi
+
       - name: Repeat timeout and shutdown tests
         if: matrix.runtime == 'babashka' && matrix.tmux == '3.8'
         run: |
           for pass in 2 3; do
             echo "Pass $pass"
             script/test bb test --vars \
-              babashka.tmux.batch-test/batch-timeouts \
-              babashka.tmux.batch-test/batch-disconnect \
-              babashka.tmux.batch-test/concurrent-batches \
-              babashka.tmux.control-test/late-response-test \
-              babashka.tmux.control-test/pending-shutdown-test \
-              babashka.tmux.driver-test/wait-and-timeout-test \
-              babashka.tmux.io-test/watch-await-test
+              clj-tmux.batch-test/batch-timeouts \
+              clj-tmux.batch-test/batch-disconnect \
+              clj-tmux.batch-test/concurrent-batches \
+              clj-tmux.control-test/late-response-test \
+              clj-tmux.control-test/pending-shutdown-test \
+              clj-tmux.driver-test/wait-and-timeout-test \
+              clj-tmux.io-test/watch-await-test
           done
 
   lint:

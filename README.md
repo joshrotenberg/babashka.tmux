@@ -1,8 +1,8 @@
-# babashka.tmux
+# clj-tmux
 
-Drive [tmux](https://github.com/tmux/tmux) from babashka: create sessions,
-windows and panes, send input, capture output, and manage buffers, options,
-environment and hooks.
+Drive [tmux](https://github.com/tmux/tmux) from Babashka and JVM Clojure.
+Create sessions, windows and panes, send input, capture output, and
+manage buffers, options, environment and hooks.
 
 Use the same server map API for one-off subprocess calls or a persistent
 [control mode](#control-mode) connection. The library drives tmux without
@@ -12,12 +12,18 @@ Experimental. The API is not stable.
 
 ## Install
 
+Use this Git dependency in `bb.edn` or `deps.edn`. Replace `<sha>` with
+the full commit SHA of the revision you want to use.
+
 ```clojure
-;; bb.edn
-{:deps {io.github.joshrotenberg/babashka.tmux
-        {:git/url "https://github.com/joshrotenberg/babashka.tmux"
+{:deps {io.github.joshrotenberg/clj-tmux
+        {:git/url "https://github.com/joshrotenberg/clj-tmux"
          :git/sha "<sha>"}}}
 ```
+
+Upgrading from `babashka.tmux`? Replace the existing dependency entry.
+The [migration guide](NAMING.md) covers the namespace aliases and the
+error keywords that stay the same. Existing require forms still work.
 
 Requires tmux on `PATH`. The current support target is tmux 3.5a through
 3.8. Use `supports-flag?` for features that vary by version. JVM Clojure
@@ -26,7 +32,7 @@ uses `babashka/process` and `babashka/fs` from `deps.edn`.
 ## Quick start
 
 ```clojure
-(require '[babashka.tmux :as tmux])
+(require '[clj-tmux.core :as tmux])
 
 (def srv {:socket-name "demo"})
 
@@ -75,8 +81,8 @@ expression. Here the inner scope closes its control client first, then
 the outer scope stops the server and all its sessions.
 
 ```clojure
-(require '[babashka.tmux :as tmux]
-         '[babashka.tmux.control :as control])
+(require '[clj-tmux.core :as tmux]
+         '[clj-tmux.control :as control])
 
 (tmux/with-temp-server [srv]
   (let [{:keys [session-id pane-id]} (tmux/new-session! srv {:cmd ["cat"]})]
@@ -292,13 +298,13 @@ the order in which commands ran.
 
 ### Watching lifecycle changes
 
-`babashka.tmux.lifecycle/watch` uses a [control connection](#control-mode)
+`clj-tmux.lifecycle/watch` uses a [control connection](#control-mode)
 to compare successive snapshots of the whole server. This example waits
 up to five seconds for a change and saves the last good snapshot.
 
 ```clojure
-(require '[babashka.tmux.control :as control]
-         '[babashka.tmux.lifecycle :as life])
+(require '[clj-tmux.control :as control]
+         '[clj-tmux.lifecycle :as life])
 
 (def last-good
   (control/with-connection [conn srv {:session "$0"}]
@@ -649,7 +655,7 @@ the spacing and UTF-8 printed by tmux, which may escape control characters.
 Terminal display options don't apply and raise `:babashka.tmux/invalid-target`.
 
 ```clojure
-(require '[babashka.tmux.control :as control])
+(require '[clj-tmux.control :as control])
 
 (tmux/with-temp-server [srv]
   (let [{s :session-id} (tmux/new-session! srv {:cmd ["cat"]})]
@@ -738,7 +744,7 @@ terminal client or a control client. This example creates an isolated
 server and runs a binding on its only client.
 
 ```clojure
-(require '[babashka.tmux.control :as control])
+(require '[clj-tmux.control :as control])
 
 (tmux/with-temp-server [srv]
   (let [{s :session-id} (tmux/new-session! srv {:name "demo" :cmd ["cat"]})]
@@ -1016,12 +1022,12 @@ from the error data, but command arguments and output may contain secrets.
 
 ## Pane input and output
 
-`babashka.tmux.io` watches one pane and delivers text to it. Both sides are
+`clj-tmux.io` watches one pane and delivers text to it. Both sides are
 pluggable: write your own sources, handlers and input strategies, or use the
 built-in ones.
 
 ```clojure
-(require '[babashka.tmux.io :as io])
+(require '[clj-tmux.io :as io])
 
 (def w (io/watch srv "%0"
          {:sources  [(io/capture-source {:interval-ms 100})]
@@ -1085,19 +1091,19 @@ libraries built on these interfaces.
 
 ## Control mode
 
-`babashka.tmux.control` is a tmux control mode client (`tmux -C`): one
+`clj-tmux.control` is a tmux control mode client (`tmux -C`): one
 persistent connection, attached to a session, that runs commands and reports
 notifications as they happen.
 
 ```clojure
-(require '[babashka.tmux.control :as control])
+(require '[clj-tmux.control :as control])
 
 (def conn (control/connect srv {:session "$0"}))
 
 (control/command! conn ["display-message" "-p" "#{session_name}"])
 ;;=> "work\n"
 
-;; run the babashka.tmux API over the connection
+;; run the clj-tmux API over the connection
 (def srv* (control/server conn))
 (tmux/list-panes srv* {:all? true})
 
@@ -1138,7 +1144,7 @@ notifications as they happen.
   The server and panes keep running.
 - `%output` only reaches clients attached to the pane's session, so use one
   connection per session.
-- `output-source` is a `babashka.tmux.io` source that streams `:output` for
+- `output-source` is a `clj-tmux.io` source that streams `:output` for
   a pane without polling.
 - Calling `control/close!` more than once is safe. As soon as shutdown
   starts, `control/open?` returns false and pending control commands fail
