@@ -23,6 +23,7 @@
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
             [babashka.tmux.impl :as impl :refer [flag opt target-args]]
+            [babashka.tmux.impl.batch :as batch]
             [babashka.tmux.impl.lifecycle :as lifecycle]
             [babashka.tmux.impl.scope :as scope]
             [babashka.tmux.impl.snapshot :as snapshot]
@@ -44,6 +45,18 @@
   [server & args]
   (let [[opts args] (if (map? (first args)) [(first args) (rest args)] [nil args])]
     (impl/run server (if (false? (:escape? opts)) (vec args) (impl/separators args)) opts)))
+
+(defn batch!
+  "Run a finite sequence of command vectors in order. Each vector contains
+  string arguments and may start with an options map (:in, :timeout-ms).
+  A semicolon is always data. Returns a vector of {:index i :out stdout}.
+
+  Validates all vectors before sending. On failure, ex-data includes the
+  zero-based :index, :completed results, :unsent indexes and :status
+  (:not-sent, :failed or :indeterminate). Stops without retry or rollback.
+  Other callers may interleave commands."
+  [server commands]
+  (batch/run server commands))
 
 (defn exact
   "A target that matches the session, window or client named `name` exactly,
