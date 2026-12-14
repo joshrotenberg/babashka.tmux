@@ -43,6 +43,15 @@
     (is (= [:output "%2" "hi"] [type pane (String. ^bytes bytes "UTF-8")])))
   (is (= {:type :exit :args [] :line "%exit"} (c/parse-notification "%exit"))))
 
+(deftest protocol-lines-test
+  (let [long-line (str (apply str (repeat 8191 "x")) "\r")
+        input (str long-line "\n\nfirst\rsecond\n%end 1 2 1")
+        next-line (#'c/protocol-line-reader (java.io.StringReader. input))]
+    (is (= long-line (next-line)))
+    (is (= "" (next-line)))
+    (is (= "first\rsecond" (next-line)))
+    (is (nil? (next-line)) "EOF cannot complete a partial reply guard")))
+
 (deftest reader-failure-test
   (doseq [broken? [true false]]
     (let [reader (java.io.BufferedReader. (java.io.StringReader. "%begin 1 2 1\npartial\n"))

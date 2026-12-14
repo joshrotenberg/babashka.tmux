@@ -214,6 +214,19 @@
          (is (= [{} {}] (t/list-panes srv {:target window-id :fields []})))
          (finally (t/kill-pane! srv other)))))))
 
+(deftest carriage-return-test
+  (let [{:keys [pane-id session-id]} (u/session!)
+        opts {:fields [:id] :extra {:value "#{@sample}"}}]
+    (c/with-connection [conn *server* {:session session-id}]
+      (let [srv (c/server conn)]
+        (doseq [value ["one\rtwo" "one\r\ntwo" "雪\r\n\nend\r"]]
+          (t/set-option! *server* "@sample" value {:scope :global})
+          ;; tmux 3.5a renders CR as the two characters \r in formats.
+          (let [expected (t/pane *server* pane-id opts)]
+            (is (some? (:value expected)))
+            (is (= expected (t/pane srv pane-id opts)))
+            (is (= [expected] (t/list-panes srv opts)))))))))
+
 (deftest multiline-directory-test
   (let [parent (fs/create-temp-dir)
         dir (str (fs/canonicalize (fs/create-dirs (fs/path parent "first\nsecond|~bbtmux~|"))))]
