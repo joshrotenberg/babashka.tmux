@@ -160,7 +160,7 @@
 (defn fmt
   "Request tmux format expansion for a session or window name on creation
   or rename, a pane title, a start directory, a save-buffer! path,
-  a display-message! message, or a menu title or label.
+  a display-message! message, a menu title or label, or a popup title.
   Use only trusted expressions. A tmux format can run shell commands."
   [expression]
   (when-not (string? expression)
@@ -374,6 +374,84 @@
      (future
        (impl/run (dissoc server :control) (into ["display-menu" "-c" client "-t" pane-id] args))
        nil))))
+
+(defn- popup-options [{:keys [cmd shell width height title cwd env close-on]
+                       :or {close-on :manual} :as opts}]
+  (when-not (and (map? opts)
+                 (or (nil? cmd) (and (vector? cmd) (seq cmd) (every? string? cmd)
+                                     (not (str/blank? (first cmd)))))
+                 (or (nil? shell) (and (string? shell) (not (str/blank? shell))))
+                 (not (and cmd shell))
+                 (or (nil? cwd) (string? cwd) (impl/format-expression? cwd))
+                 (or (nil? env)
+                     (and (map? env)
+                          (every? #(and (or (string? %) (keyword? %))
+                                        (not (str/blank? (name %)))
+                                        (not (str/includes? (name %) "=")))
+                                  (keys env)))))
+    (throw (ex-info "Expected popup options with optional :cmd or :shell and an :env map"
+                    {:type ::invalid-argument})))
+  (doseq [size [width height] :when (some? size)]
+    (when-not (or (pos-int? size) (and (string? size) (re-matches #"(?:[1-9][0-9]?|100)%" size)))
+      (throw (ex-info "Expected a positive cell count or a percentage from 1% to 100%"
+                      {:type ::invalid-argument}))))
+  (let [flags (case close-on
+                :manual []
+                :exit ["-E"]
+                :success ["-E" "-E"]
+                (throw (ex-info "Expected :manual, :exit or :success for :close-on"
+                                {:type ::invalid-argument})))]
+    (impl/checked-argv
+     (-> flags
+         (into (opt "-w" width))
+         (into (opt "-h" height))
+         (into (opt "-d" (impl/format-arg cwd)))
+         (into (opt "-T" (when (some? title) (impl/overlay-text title))))
+         (into (impl/env-args env))
+         (into (impl/command-args opts))))))
+
+(defn- popup-result [server argv]
+  ;; tmux forwards the popup's status on an unattached command client.
+  ;; Preserve diagnostics, timeouts and other transport failures as errors.
+  (try
+    (impl/run (dissoc server :control) argv)
+    {:exit 0}
+    (catch clojure.lang.ExceptionInfo e
+      (let [{:keys [type exit err]} (ex-data e)]
+        (if (and (= ::error type) (integer? exit) (= "" err))
+          {:exit exit}
+          (throw e))))))
+
+(defn display-popup!
+  "Run a popup on an attached writable terminal by exact client name.
+  Use :cmd (argv), :shell (trusted shell text), or the tmux default.
+  Options include :cwd, :env, :title, :width and :height (cells or
+  percentages). :close-on is :manual (default), :exit or :success.
+
+  Returns a future yielding {:exit n} from a separate tmux process.
+  Closing a running popup or losing its terminal can return 129.
+  A zero status can also mean tmux skipped an unavailable overlay."
+  ([server client] (display-popup! server client {}))
+  ([server client {:keys [width height cwd env title close-on] :as opts}]
+   (let [args (popup-options opts)
+         {:keys [pane-id]} (interactive-terminal server client)]
+     (when (str/blank? pane-id)
+       (throw (ex-info "Client has no active pane" {:type ::invalid-target :client client})))
+     (require-flags! server "display-popup"
+                     (cond-> ["-c" "-t"]
+                       width (conj "-w") height (conj "-h") cwd (conj "-d")
+                       (seq env) (conj "-e") title (conj "-T")
+                       (#{:exit :success} close-on) (conj "-E")))
+     (future (popup-result server (into ["display-popup" "-c" client "-t" pane-id] args))))))
+
+(defn clear-overlay!
+  "Dismiss the named terminal's current overlay, including a running
+  popup or a menu. A replacement overlay can race this request."
+  [server client]
+  (interactive-terminal server client)
+  (require-flags! server "display-popup" ["-C" "-c"])
+  (impl/run server ["display-popup" "-C" "-c" client])
+  nil)
 
 (defn display-panes!
   "Start the interactive pane picker for an attached terminal named by

@@ -22,7 +22,7 @@
         public (into (set (map str (keys (ns-publics 'babashka.tmux))))
                      (map #(str "control/" %) (keys (ns-publics 'babashka.tmux.control))))]
     (is (= (count rows) (count commands)) "command names are unique")
-    (is (= 70 (count (filter :functions (vals commands)))))
+    (is (= 71 (count (filter :functions (vals commands)))))
     (is (empty? (remove public (mapcat :functions (vals commands)))))
     (t/with-temp-server [srv]
       (let [{s :session-id} (t/new-session! srv {:cmd ["cat"]})

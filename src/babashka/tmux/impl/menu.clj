@@ -6,21 +6,11 @@
 (defn- invalid! [message]
   (throw (ex-info message {:type :babashka.tmux/invalid-argument})))
 
-(defn- menu-text [value]
-  (let [format? (impl/format-expression? value)
-        s (if format? (:expression value) value)]
-    (when-not (and (string? s) (not (str/blank? s)) (not (re-find #"\p{Cc}" s)))
-      (invalid! "Expected a nonempty single-line menu string or format"))
-    ;; The menu expands formats, then interprets style sequences. Emit
-    ;; two hashes per literal hash for the second pass. Simply doubling
-    ;; hashes changes meaning before '[' and in runs of adjacent hashes.
-    (if format? s (str/replace s "#" "#{?pane_id,####,}"))))
-
 (defn- item-args [item]
   (if (= item :separator)
     [""]
     (let [{:keys [label key command]} item
-          text (menu-text label)]
+          text (impl/overlay-text label)]
       (when-not (or (nil? key) (and (string? key) (not (str/blank? key))
                                     (impl/control-safe? [key])))
         (invalid! "Expected a menu shortcut key name"))
@@ -37,5 +27,5 @@
 (defn arguments [items title]
   (when-not (and (sequential? items) (some map? items))
     (invalid! "Expected at least one menu item"))
-  (into (if (some? title) ["-T" (menu-text title) "--"] ["--"])
+  (into (if (some? title) ["-T" (impl/overlay-text title) "--"] ["--"])
         (mapcat item-args) items))

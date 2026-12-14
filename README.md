@@ -503,6 +503,47 @@ check the effect of the command. Escape dismisses the menu without
 running an item. A client can detach after validation, and the terminal
 may lack space to show the menu.
 
+### Terminal popups
+
+`display-popup!` opens a program on the writable terminal named by
+`:name` from `list-clients`. It returns a future and uses a separate
+tmux process so the caller can keep using its control connection.
+
+```clojure
+(def popup
+  (tmux/display-popup! srv client
+    {:title (tmux/fmt "Session #{session_name}")
+     :width "75%" :height 10
+     :cmd ["printf" "%s" "Press Escape to dismiss"]}))
+
+;; After the user presses Escape
+@popup  ;;=> {:exit 0}
+```
+
+Use `:cmd` for an argument vector or `:shell` for trusted shell text.
+The driver shell-quotes a single executable name because tmux runs one
+argument through a shell. Omit both to use the session default. Set
+`:env` to a map of environment variables. The working directory
+(`:cwd`) and title are literal unless wrapped in `tmux/fmt`. Width and
+height accept positive cell counts or percentages such as `"75%"`.
+
+| `:close-on` | When the popup closes |
+|---|---|
+| `:manual` (default) | The user dismisses it, for example with Escape. Output stays visible after the program exits. |
+| `:exit` | The program exits with any status. |
+| `:success` | The program exits with status zero. Failure output stays visible for inspection. |
+
+Use `(tmux/clear-overlay! srv client)` to dismiss the terminal's **current
+overlay**. This can also close a menu or a newer popup. A client can
+detach or replace its overlay between the lookup and the command.
+
+The future reports the status tmux returned when the popup closed.
+Both closing a running program and losing the terminal can produce
+`{:exit 129}`. A zero status does not guarantee that the popup opened.
+For example, tmux can skip it if another overlay is already visible.
+Command diagnostics and timeouts raise errors. A server `:timeout-ms`
+can end the wait while the popup is still visible.
+
 ### Client messages and history
 
 `display-message!` takes an exact client name from `list-clients`. For a
@@ -698,6 +739,7 @@ The following behavior was checked with tmux 3.5a, 3.7c and 3.8.
 | Pane title, `:cwd` on creation and respawn, `save-buffer!` path | Expands formats | Literal by default, accepts `fmt` |
 | `display-message!` text | Expands formats and time without `-l` | Uses `-l` unless passed `fmt` |
 | `display-menu!` title and labels | Expands formats and renders styles | Literal by default, accepts `fmt` |
+| `display-popup!` title and working directory | Expands formats and renders title styles | Literal by default, accepts `fmt` |
 | `break-pane!` name and paste buffer names | No expansion | Plain strings |
 | `source-file!` paths | Expands formats with `-F` | Use `:format? true` to opt in. Glob patterns still apply. |
 
@@ -888,8 +930,9 @@ notifications as they happen.
   the recipient's binding context.
 - [Messages to control clients](#client-messages-and-history) use a
   subprocess so the message arrives outside the command reply.
-- [Interactive menus](#interactive-menus) use a separate process so the
-  connection remains available while tmux waits for the user.
+- [Interactive menus](#interactive-menus) and [terminal popups](#terminal-popups)
+  use a separate process so the connection remains available while tmux
+  waits for the user.
 - `source-file` and its alias `source` use a separate client, including in
   `control/command!`. Commands inside a config file generate extra replies
   that could otherwise be mistaken for responses to later calls. Pass an

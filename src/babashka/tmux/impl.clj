@@ -41,6 +41,17 @@
     (format-expression? value) (:expression value)
     :else (str/replace (str value) "#" "##")))
 
+(defn overlay-text [value]
+  (let [format? (format-expression? value)
+        s (if format? (:expression value) value)]
+    (when-not (and (string? s) (not (str/blank? s)) (not (re-find #"\p{Cc}" s)))
+      (throw (ex-info "Expected a nonempty single-line overlay string or format"
+                      {:type :babashka.tmux/invalid-argument})))
+    ;; tmux expands formats, then interprets style sequences. Emit
+    ;; two hashes per literal hash for the second pass. Simply doubling
+    ;; hashes changes meaning before '[' and in runs of adjacent hashes.
+    (if format? s (str/replace s "#" "#{?pane_id,####,}"))))
+
 (defn shell-quote
   "Quote a string for POSIX sh."
   [s]
