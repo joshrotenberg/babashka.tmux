@@ -224,6 +224,13 @@
     (throw (ex-info "Expected a single tmux flag" {:flag flag})))
   (usage-flag? (:usage (command-info server command)) flag))
 
+(defn- require-flags! [server command flags]
+  (let [usage (:usage (command-info server command))]
+    (doseq [flag flags]
+      (when-not (usage-flag? usage flag)
+        (throw (ex-info (str "tmux does not advertise " command " " flag)
+                        {:type ::unsupported :command command :flag flag}))))))
+
 (defn server-running?
   "True when a tmux server is running for `server`."
   [server]
@@ -283,6 +290,63 @@
   ([server] (list-clients server nil))
   ([server {:keys [target] :as opts}]
    (list-command server :client "list-clients" (target-args target) opts)))
+
+(defn- attached-client [server client]
+  ;; Both display-message -c and send-keys -K -c can silently accept
+  ;; missing destinations. Never let an empty target select a default.
+  (when-not (and (string? client) (not (str/blank? client)))
+    (throw (ex-info "Expected an attached client name" {:type ::invalid-target})))
+  (impl/checked-argv [client])
+  (or (some #(when (= client (:name %)) %)
+            (list-clients server {:fields [:name :readonly?]
+                                  :extra {:session-id "#{session_id}"
+                                          :control-mode "#{client_control_mode}"}}))
+      (throw (ex-info "Client is not attached" {:type ::client-not-found :client client}))))
+
+(defn- check-sender! [server]
+  (when (and (:control server) (= "1" (query server nil "#{client_readonly}")))
+    (throw (ex-info "Sending client is read-only" {:type ::read-only-client}))))
+
+(defn display-message!
+  "Display a string on an attached client by exact name. Pass a trusted
+  fmt to expand formats and time in the destination session. Control
+  recipients receive a :message notification. Terminal options are
+  :delay-ms (zero waits for a key), :ignore-keys? and :no-freeze?.
+  Returns nil on acceptance. A detach can race the destination check."
+  ([server client message] (display-message! server client message nil))
+  ([server client message {:keys [delay-ms ignore-keys? no-freeze?]}]
+   (when-not (or (string? message) (impl/format-expression? message))
+     (throw (ex-info "Expected a message string or fmt" {:type ::invalid-argument})))
+   (when (and (some? delay-ms) (not (and (integer? delay-ms) (<= 0 delay-ms Integer/MAX_VALUE))))
+     (throw (ex-info "Expected a nonnegative delay in milliseconds" {:type ::invalid-argument})))
+   (let [literal? (string? message)
+         text (if literal? message (:expression message))
+         _ (impl/checked-argv [text])
+         {:keys [session-id control-mode]} (attached-client server client)
+         control? (= "1" control-mode)
+         terminal-flags (cond-> [] ignore-keys? (conj "-N") no-freeze? (conj "-C"))
+         switches (cond-> terminal-flags literal? (conj "-l"))]
+     (when (and control? (or (some? delay-ms) (seq terminal-flags)))
+       (throw (ex-info "Display options require a terminal client"
+                       {:type ::invalid-target :client client})))
+     (require-flags! server "display-message"
+                     (cond-> (into ["-c" "-t"] switches) (some? delay-ms) (conj "-d")))
+     (check-sender! server)
+     ;; A control client sending to itself gets %message inside the
+     ;; command reply. A separate sender keeps it on the notification path.
+     (impl/run (if control? (dissoc server :control) server)
+               (-> ["display-message" "-c" client "-t" (str session-id ":")]
+                   (into switches)
+                   (into (opt "-d" delay-ms))
+                   (conj "--" text)))
+     nil)))
+
+(defn show-messages
+  "Return the server-wide message log as lines, newest first. Includes
+  commands and diagnostics. tmux does not filter this log by client."
+  [server]
+  (let [out (impl/run server ["show-messages"])]
+    (if (empty? out) [] (str/split-lines out))))
 
 (defn switch-client!
   "Switch `:client` (default current) to a session or pane, or use :next,
@@ -917,6 +981,26 @@
                                 (throw (ex-info "Invalid page direction" {:page page}))))))
    nil))
 
+(defn send-client-keys!
+  "Send a key name or sequence of keys through the key tables of the
+  attached client named by :name from list-clients. Unbound keys can reach
+  the active pane. Returns nil when tmux accepts the request. The client
+  can detach between validation and delivery."
+  [server client keys]
+  (let [keys (if (string? keys) [keys] keys)]
+    (when-not (and (sequential? keys) (seq keys) (every? #(and (string? %) (seq %)) keys))
+      (throw (ex-info "Expected one or more nonempty keys" {:type ::invalid-argument})))
+    (let [argv (impl/checked-argv (into ["send-keys" "-K" "-c" client "--"] keys))
+          destination (attached-client server client)]
+      (when (:readonly? destination)
+        (throw (ex-info "Client is read-only" {:type ::read-only-client :client client})))
+      (check-sender! server)
+      (require-flags! server "send-keys" ["-K" "-c"])
+      ;; On 3.8 a binding sent over another control client can expand
+      ;; client_name against the sender. Use a separate, unattached client.
+      (impl/run (dissoc server :control) argv)
+      nil)))
+
 (defn send-keys!
   "Send `keys` (a string or a seq of strings) to pane `target`.
 
@@ -931,7 +1015,9 @@
   Text sent this way is in argv. For long or multiline text, use
   `load-buffer!` and `paste-buffer!`."
   ([server target keys] (send-keys! server target keys nil))
-  ([server target keys {:keys [literal? hex? repeat copy-mode? reset?]}]
+  ([server target keys {:keys [literal? hex? repeat copy-mode? reset?] :as opts}]
+   (when (contains? opts :client)
+     (throw (ex-info "Use send-client-keys! to target a client" {:type ::invalid-target})))
    (impl/run server (-> ["send-keys"]
                         (into (flag "-l" literal?))
                         (into (flag "-H" hex?))
@@ -1011,6 +1097,33 @@
   ([server] (list-buffers server nil))
   ([server opts]
    (list-command server :buffer "list-buffers" [] opts)))
+
+(defn rename-buffer!
+  "Rename an existing paste buffer in place. Both names are literal,
+  nonempty strings. The new name must omit backslashes and control
+  characters for portability. An unchanged name is a no-op.
+
+  Throws ::buffer-not-found for a missing source and ::buffer-exists
+  for an occupied destination unless :replace? is true. The name check
+  and rename are separate calls. Coordinate concurrent writers."
+  ([server old-name new-name] (rename-buffer! server old-name new-name nil))
+  ([server old-name new-name {:keys [replace?]}]
+   (when-not (every? #(and (string? %) (seq %)) [old-name new-name])
+     (throw (ex-info "Expected two nonempty buffer names" {:type ::invalid-argument})))
+   (impl/checked-argv [old-name new-name])
+   ;; Newer tmux releases escape backslashes, changing the collision target.
+   (when (re-find #"[\\\p{Cc}]" new-name)
+     (throw (ex-info "New buffer name contains a backslash or control character"
+                     {:type ::invalid-argument})))
+   (require-flags! server "set-buffer" ["-b" "-n"])
+   (let [names (into #{} (map :name) (list-buffers server {:fields [:name]}))]
+     (when-not (contains? names old-name)
+       (throw (ex-info "Unknown buffer" {:type ::buffer-not-found :name old-name})))
+     (when-not (= old-name new-name)
+       (when (and (contains? names new-name) (not (true? replace?)))
+         (throw (ex-info "Buffer already exists" {:type ::buffer-exists :name new-name})))
+       (impl/run server ["set-buffer" "-b" old-name "-n" new-name])))
+   nil))
 
 (defn delete-buffer!
   "Delete buffer `:name`, or the most recent buffer."

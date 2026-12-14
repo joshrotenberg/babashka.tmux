@@ -1,0 +1,154 @@
+# tmux command coverage
+
+The 3.5a, 3.7c and 3.8 releases advertise 90, 91 and 92 commands respectively.
+Of the 92 distinct command names, 68 have dedicated entry points here.
+Use [tmux! or batch!](README.md#formats-channels-and-raw-commands) for
+commands marked **raw** and for flags outside a wrapper's scope.
+
+Names without a prefix refer to `babashka.tmux`. The `control/` prefix
+refers to `babashka.tmux.control`. Each letter or digit in the last column
+is a separate short flag used by at least one of the listed functions,
+including flags the library sets internally. For example, `pt` means
+`-p` and `-t`. The flags aren't necessarily valid together. Read the
+function docstring for the Clojure options.
+
+## Portability
+
+- All rows apply on all three releases except `new-pane` (3.7c and 3.8)
+  and `switch-mode` (3.8). Check `supports-command?` and `supports-flag?`
+  on the target server. The tests use versions only to check this inventory.
+- `capture-pane -M` for `:mode? true` is absent on 3.5a. On that release
+  use a regular capture if the underlying screen is what you want.
+- [Buffer renaming](README.md#paste-buffers) uses `set-buffer -n`. On
+  3.7c and 3.8 tmux doubles backslashes in new names and rejects tabs
+  and newlines. The wrapper rejects backslashes and control characters
+  in new names on all releases. Terminal clipboard flags remain raw.
+- [Client messages](README.md#client-messages-and-history) use `display-message -l`
+  for plain text. The `-C` flag for `:no-freeze?` is absent on 3.5a.
+  On that release `show-messages` requires an attached client. On 3.7c
+  and 3.8 a detached server can also return its log.
+- The capability predicates describe what tmux advertises. For example,
+  3.5a accepts `split-window -p 40` but omits `-p` from its help. Use
+  `(tmux/split-window! srv pane {:size "40%"})` for the portable `-l` form.
+- `display-panes -t` targets a client in 3.5a and 3.7c and a pane in 3.8.
+  A check for the flag alone cannot distinguish these meanings. Inspect
+  `:usage` from `list-commands`. The 3.8 usage also includes `-s source-window`.
+- `new-pane` has different positioning and styling options across releases.
+  The portable way to split a window is `split-window!`.
+- Use `:scope :window` with `set-option!` and `show-options` for the usual
+  window option operations. The separate window-specific command names are
+  raw. For [client key bindings](README.md#client-keys), the wrapper works
+  around missing-client and sender-context behavior in tmux.
+
+## Inventory
+
+| tmux command | Public functions | Flags used |
+|---|---|---|
+| `attach-session` | `attach!`, `control/connect` | `dfrt` |
+| `bind-key` | `bind-key!` | `NrT` |
+| `break-pane` | `break-pane!` | `abdFnPst` |
+| `capture-pane` | `capture-pane` | `aCeEJMNpqSt` |
+| `choose-buffer` | raw | — |
+| `choose-client` | raw | — |
+| `choose-tree` | raw | — |
+| `clear-history` | `clear-history!` | `t` |
+| `clear-prompt-history` | raw | — |
+| `clock-mode` | raw | — |
+| `command-prompt` | raw | — |
+| `confirm-before` | raw | — |
+| `copy-mode` | `copy-mode!` | `deut` |
+| `customize-mode` | raw | — |
+| `delete-buffer` | `delete-buffer!` | `b` |
+| `detach-client` | `detach-client!` | `ast` |
+| `display-menu` | raw | — |
+| `display-message` | `display-message!`, `query`, `session`, `window`, `pane`, `server-info`, `pane-identity`, `same-pane?` | `cCdlNpt` |
+| `display-panes` | raw | — |
+| `display-popup` | raw | — |
+| `find-window` | raw | — |
+| `has-session` | `has-session?` | `t` |
+| `if-shell` | raw | — |
+| `join-pane` | `join-pane!` | `bdfhlstv` |
+| `kill-pane` | `kill-pane!` | `at` |
+| `kill-server` | `kill-server!` | — |
+| `kill-session` | `kill-session!` | `at` |
+| `kill-window` | `kill-window!` | `at` |
+| `last-pane` | `last-pane!` | `t` |
+| `last-window` | `last-window!` | `t` |
+| `link-window` | `link-window!` | `abdkst` |
+| `list-buffers` | `list-buffers` | `fF` |
+| `list-clients` | `list-clients` | `fFt` |
+| `list-commands` | `list-commands`, `supports-command?`, `supports-flag?` | `F` |
+| `list-keys` | `list-keys` | `N` |
+| `list-panes` | `list-panes` | `afFst` |
+| `list-sessions` | `list-sessions`, `server-running?` | `fF` |
+| `list-windows` | `list-windows` | `afFt` |
+| `load-buffer` | `load-buffer!` | `b` |
+| `lock-client` | raw | — |
+| `lock-server` | raw | — |
+| `lock-session` | raw | — |
+| `move-pane` | `move-pane!` | `bdfhlstv` |
+| `move-window` | `move-window!`, `renumber-windows!` | `abdkrst` |
+| `new-pane` | raw | — |
+| `new-session` | `new-session!` | `cdeFnPstxy` |
+| `new-window` | `new-window!` | `abcdeFknPt` |
+| `next-layout` | `next-layout!` | `t` |
+| `next-window` | `next-window!` | `t` |
+| `paste-buffer` | `paste-buffer!` | `bdprst` |
+| `pipe-pane` | `pipe-pane!` | `IoOt` |
+| `previous-layout` | `previous-layout!` | `t` |
+| `previous-window` | `previous-window!` | `t` |
+| `refresh-client` | `refresh-client!`, `control/subscribe!`, `control/unsubscribe!` | `BfSt` |
+| `rename-session` | `rename-session!` | `t` |
+| `rename-window` | `rename-window!` | `t` |
+| `resize-pane` | `resize-pane!` | `DLRtUxyZ` |
+| `resize-window` | `resize-window!` | `DLRtUxy` |
+| `respawn-pane` | `respawn-pane!` | `cekt` |
+| `respawn-window` | `respawn-window!` | `cekt` |
+| `rotate-window` | `rotate-window!` | `DtU` |
+| `run-shell` | raw | — |
+| `save-buffer` | `save-buffer!` | `ab` |
+| `select-layout` | `select-layout!` | `t` |
+| `select-pane` | `select-pane!`, `set-pane-title!`, `set-pane-input!` | `dDeLRtTUZ` |
+| `select-window` | `select-window!` | `t` |
+| `send-keys` | `send-keys!`, `send-client-keys!` | `cHKlNRtX` |
+| `send-prefix` | `send-prefix!` | `2t` |
+| `server-access` | raw | — |
+| `set-buffer` | `set-buffer!`, `rename-buffer!` | `abn` |
+| `set-environment` | `set-environment!`, `unset-environment!` | `ghrtu` |
+| `set-hook` | `set-hook!`, `unset-hook!`, `run-hook!` | `agpRtuw` |
+| `set-option` | `set-option!`, `unset-option!` | `aFgopqstuw` |
+| `set-window-option` | raw | — |
+| `show-buffer` | `show-buffer` | `b` |
+| `show-environment` | `show-environment` | `gt` |
+| `show-hooks` | `show-hooks` | `gptw` |
+| `show-messages` | `show-messages` | — |
+| `show-options` | `show-options`, `show-option` | `Agpqstvw` |
+| `show-prompt-history` | raw | — |
+| `show-window-options` | raw | — |
+| `source-file` | `source-file!`, `source-string!` | `Fnqtv` |
+| `split-window` | `split-window!` | `bcdefFhlPtvZ` |
+| `start-server` | `start-server!` | — |
+| `suspend-client` | raw | — |
+| `swap-pane` | `swap-pane!` | `dst` |
+| `swap-window` | `swap-window!` | `dst` |
+| `switch-client` | `switch-client!` | `cElnptTZ` |
+| `switch-mode` | raw | — |
+| `unbind-key` | `unbind-key!` | `qT` |
+| `unlink-window` | `unlink-window!` | `kt` |
+| `wait-for` | `wait-for!` | `LSU` |
+
+## Priorities for further wrappers
+
+1. **Pane selection and discovery.** Start with pane marks and filtered
+   lookups. Keep interactive pickers separate from data queries and test
+   the destination change for `display-panes`.
+2. **Prompts, menus and popups.** Test on an attached terminal using a
+   private pseudo-terminal. Cover cancellation, client loss and quoting of
+   command templates. A control connection alone cannot show a user a menu.
+3. **New pane types.** Check the advertised options and test creation,
+   position, focus, movement and cleanup before exposing each feature.
+4. **Shell and conditional commands.** Keep these raw until the API can
+   distinguish trusted shell text, tmux formats, argv and nested tmux
+   commands. `if-shell -F` tests a format. Ordinary `if-shell` runs a shell.
+   Cover both branches, quoting, asynchronous completion and errors without
+   assuming the same argv support on older releases.
