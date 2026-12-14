@@ -76,7 +76,8 @@
       (t/join-pane! *server* b pane-id {:horizontal? true :detached? true})
       (is (= #{pane-id b} (set (map :id (panes window-id)))))
       (t/move-pane! *server* b pane-id {:before? true})
-      (is (= [b pane-id] (map :id (panes window-id)))))))
+      ;; tmux 3.7c keeps the pane indexes when moving within a window.
+      (is (< (:top (t/pane *server* b)) (:top (t/pane *server* pane-id)))))))
 
 (deftest resize-and-zoom-test
   (let [{:keys [pane-id window-id]} (u/session!)

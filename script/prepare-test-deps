@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Only retry dependency preparation. The test commands run separately.
+set -euo pipefail
+case "${1:-}" in
+  babashka) set -- bb prepare-test ;;
+  jvm) set -- bb clojure -P -M:test ;;
+  *) echo "usage: prepare-test-deps babashka|jvm" >&2; exit 2 ;;
+esac
+
+if "$@"; then
+  exit 0
+fi
+
+# Both runtimes use the same pinned test runner. Babashka resolves task
+# :extra-deps separately, so a top-level bb -Sdeps would not redirect them.
+echo "Dependency preparation failed. Trying repo.maven.apache.org in 5s." >&2
+sleep 5
+central='{:mvn/repos {"central" {:url "https://repo.maven.apache.org/maven2/"}}}'
+if bb clojure -Sdeps "$central" -P -M:test && "$@"; then
+  exit 0
+fi
+
+echo "Retrying with the original repository settings in 15s." >&2
+sleep 15
+"$@"

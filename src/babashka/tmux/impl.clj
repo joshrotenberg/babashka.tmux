@@ -9,6 +9,13 @@
 
 ;;;; Escaping
 
+(defn checked-argv
+  "Reject NUL before starting a process or sending any part of a command list."
+  [argv]
+  (when (some #(and (string? %) (str/includes? % "\u0000")) argv)
+    (throw (ex-info "tmux arguments cannot contain NUL" {:type :babashka.tmux/invalid-argument})))
+  argv)
+
 (defn escape-arg
   "Escape an argument so tmux does not read a trailing `;` as a command
   separator. tmux drops a bare trailing `;` and removes exactly one
@@ -20,10 +27,30 @@
       (str (subs s 0 (dec (count s))) "\\;")
       s)))
 
-(defn escape-start-dir
-  "tmux expands formats in start directories, so `#` is doubled."
-  [dir]
-  (str/replace (str dir) "#" "##"))
+(defrecord Format [expression])
+
+(defn format-expression? [value]
+  (instance? Format value))
+
+(defn format-arg
+  "Encode a value for an argument tmux always expands. Preserve nil for
+  optional arguments. Never apply this to plain argv positions."
+  [value]
+  (cond
+    (nil? value) nil
+    (format-expression? value) (:expression value)
+    :else (str/replace (str value) "#" "##")))
+
+(defn overlay-text [value]
+  (let [format? (format-expression? value)
+        s (if format? (:expression value) value)]
+    (when-not (and (string? s) (not (str/blank? s)) (not (re-find #"\p{Cc}" s)))
+      (throw (ex-info "Expected a nonempty single-line overlay string or format"
+                      {:type :babashka.tmux/invalid-argument})))
+    ;; tmux expands formats, then interprets style sequences. Emit
+    ;; two hashes per literal hash for the second pass. Simply doubling
+    ;; hashes changes meaning before '[' and in runs of adjacent hashes.
+    (if format? s (str/replace s "#" "#{?pane_id,####,}"))))
 
 (defn shell-quote
   "Quote a string for POSIX sh."
@@ -32,7 +59,8 @@
 
 (defn command-args
   "Positional arguments for a pane command, from `:cmd` (an argv vector) or
-  `:shell` (a string run by `sh -c`).
+  `:shell` (a string run by `sh -c`). End tmux option parsing before the
+  program name, which may itself start with a dash.
 
   tmux runs a single command argument through `sh -c`, so a one-item `:cmd` is
   shell-quoted to keep it literal. With two or more items tmux runs the argv
@@ -41,13 +69,13 @@
   (when (and cmd shell)
     (throw (ex-info "Pass :cmd or :shell, not both" {:cmd cmd :shell shell})))
   (cond
-    shell [(str shell)]
+    shell ["--" (str shell)]
     (nil? cmd) []
     (string? cmd) (throw (ex-info ":cmd must be a vector of strings; use :shell for a shell string"
                                   {:cmd cmd}))
     (empty? cmd) []
-    (= 1 (count cmd)) [(shell-quote (first cmd))]
-    :else (mapv str cmd)))
+    (= 1 (count cmd)) ["--" (shell-quote (first cmd))]
+    :else (into ["--"] (map str) cmd)))
 
 (defn env-args
   "`-e NAME=VALUE` pairs for a map of environment variables."
@@ -70,6 +98,37 @@
   (opt "-t" target))
 
 ;;;; Server map
+
+(defn- env-value [env variable]
+  (if-some [value (get env variable)]
+    value
+    (throw (ex-info (str "Missing " variable)
+                    {:type :babashka.tmux/missing-env :variable variable}))))
+
+(defn- invalid-env! [variable]
+  (throw (ex-info (str "Invalid " variable)
+                  {:type :babashka.tmux/invalid-env :variable variable})))
+
+(defn parse-location-env
+  "Parse only tmux's two environment entries. The socket path can contain
+  commas, so match the numeric suffix from the right."
+  [env]
+  (let [tmux (env-value env "TMUX")
+        [_ path pid session] (when (string? tmux)
+                               (re-matches #"([^\u0000]+),([1-9]\d*),(-1|0|[1-9]\d*)" tmux))
+        pid (some-> pid parse-long)
+        session (some-> session parse-long)]
+    ;; tmux writes a signed session number (-1 if absent) and an unsigned pane ID.
+    (when-not (and (not (str/blank? path))
+                   pid (<= pid Integer/MAX_VALUE)
+                   session (<= session Integer/MAX_VALUE))
+      (invalid-env! "TMUX"))
+    (let [pane (env-value env "TMUX_PANE")
+          n (when (string? pane) (some-> (re-matches #"%(0|[1-9]\d*)" pane) second parse-long))]
+      (when-not (and n (<= n 0xffffffff))
+        (invalid-env! "TMUX_PANE"))
+      {:socket-path path :server-pid pid :pane-id pane
+       :launch-session-id (when-not (= -1 session) (str "$" session))})))
 
 (def ^:private socket-path-limit
   "Bytes available for a unix socket path, without the trailing NUL."
@@ -159,19 +218,56 @@
   [args]
   (not-any? #(and (string? %) (re-find #"[\n\r\u0000]" %)) args))
 
+(defn quote-arg
+  "Quote `s` for a tmux command line. Single quotes keep `$`, `~`, `#`,
+  `{`, `;` and `\\` literal; an embedded `'` is written as `'\"'\"'`."
+  [s]
+  (str "'" (str/replace (str s) "'" "'\"'\"'") "'"))
+
+(defn command-line
+  "One command (a vector of arguments, the first the command name) as a
+  tmux command line."
+  [[cmd & args]]
+  (when-not (control-safe? (cons (str cmd) (map str args)))
+    (throw (ex-info "Control mode arguments cannot contain LF, CR or NUL" {:args (vec (cons cmd args))})))
+  (str/join " " (cons (if (re-matches #"[a-z][a-z-]*" (str cmd)) cmd (quote-arg cmd))
+                      (map quote-arg args))))
+
+(defn nested-command [command]
+  (when-not (and (vector? command) (seq command) (every? string? command)
+                 (not (str/blank? (first command))) (control-safe? command))
+    (throw (ex-info "Expected one tmux command as a vector of single-line strings"
+                    {:type :babashka.tmux/invalid-argument})))
+  (command-line command))
+
+(defn check-timeout! [timeout-ms]
+  (when-not (pos-int? timeout-ms)
+    (throw (ex-info ":timeout-ms must be a positive integer" {:timeout-ms timeout-ms}))))
+
 (defn- run-process
-  [server args {:keys [in escape?] :or {escape? true}}]
+  [server args {:keys [in escape? timeout-ms] :or {escape? true}}]
   (check-socket-path! server)
   (let [args (mapv (fn [a] (cond (= sep a) ";"
                                   escape? (escape-arg a)
                                   :else a))
                    args)
-        argv (into (base-argv server) args)
+        argv (checked-argv (into (base-argv server) args))
         opts (cond-> {:out :string :err :string :continue true}
                (some? in) (assoc :in in)
                (:env server) (assoc :env (:env server))
                (:extra-env server) (assoc :extra-env (:extra-env server)))
-        {:keys [exit out err]} @(apply p/process opts argv)]
+        proc (apply p/process opts argv)
+        result (try
+                 (if timeout-ms (deref proc timeout-ms ::timeout) @proc)
+                 (catch InterruptedException e
+                   (.destroyForcibly ^Process (:proc proc))
+                   (throw e)))
+        {:keys [exit out err]} result]
+    (when (= ::timeout result)
+      ;; Only stop this client. The server may have already run the command.
+      (.destroyForcibly ^Process (:proc proc))
+      (throw (ex-info (str "Timed out after " timeout-ms " ms waiting for " (first args))
+                      {:type :babashka.tmux/timeout :cmd argv :timeout-ms timeout-ms})))
     (if (zero? exit)
       out
       (throw (ex-info (str "tmux: " (str/trim (str err)))
@@ -184,7 +280,14 @@
 (def ^:private subprocess-only
   ;; kill-server ends the control client before it can answer. show-buffer
   ;; output must be exact, and control mode adds a final newline.
-  #{"kill-server" "show-buffer"})
+  ;; A waiting client cannot process another command to signal itself.
+  #{"kill-server" "show-buffer" "showb" "wait-for" "wait"})
+
+(defn- needs-subprocess? [args]
+  (loop [args (seq args)]
+    (when args
+      (or (subprocess-only (first args))
+          (recur (next (drop-while #(not= sep %) args)))))))
 
 (defn run
   "Run tmux with `args` against `server` and return stdout. Throws
@@ -193,8 +296,8 @@
   With `:control` in the server map (a connection from
   `babashka.tmux.control/connect`), the command goes over that connection,
   unless it needs stdin, uses `:escape? false`, has an argument containing
-  LF, CR or NUL, or is `kill-server` or `show-buffer`; those run as a
-  subprocess.
+  LF or CR, or includes `kill-server`, `wait-for` or `show-buffer`. These
+  run as a subprocess. NUL is invalid in arguments on either transport.
 
   `sep` in `args` separates commands. For a subprocess every other argument
   is escaped with `escape-arg` unless `:escape? false`, so a `\";\"` string is
@@ -202,18 +305,15 @@
   ([server args] (run server args nil))
   ([server args {:keys [in escape?] :or {escape? true} :as opts}]
    (let [args (mapv #(if (= sep %) % (str %)) args)
-         control (:control server)]
+         control (:control server)
+         timeout-ms (get opts :timeout-ms (:timeout-ms server))]
+     (when (some? timeout-ms) (check-timeout! timeout-ms))
      (if (and control (nil? in) escape? (control-safe? args)
-              (not (subprocess-only (first args))))
-       ((:run control) args)
-       (run-process server args opts)))))
+              (not (needs-subprocess? args)))
+       ((:run control) args timeout-ms)
+       (run-process server args (assoc opts :timeout-ms timeout-ms))))))
 
 ;;;; Formats
-
-(def separator
-  "Field separator in format output. tmux rewrites tabs and control
-  characters in format output, so this is printable."
-  "|~bbtmux~|")
 
 (defn coerce [kind ^String s]
   (case kind
@@ -222,19 +322,45 @@
     :str (when-not (= "" s) s)
     s))
 
-(defn format-string
-  "A `-F` format string for `fields`, a seq of `[key format kind]`."
+(defn record-format
+  "Build a tmux format and its parsing metadata together. Field values can
+  contain newlines or any fixed separator. Use fresh printable markers for
+  each request, including an explicit end marker for the last field."
   [fields]
-  (str/join separator (map second fields)))
+  (let [token (random-uuid)
+        separator (str "<" token ":field>")
+        end (str "<" token ":end>")]
+    {:fields fields
+     :separator separator
+     :end end
+     :format (str (str/join separator (map second fields)) end)}))
 
-(defn parse-line [fields line]
-  (let [vals (str/split line (re-pattern (java.util.regex.Pattern/quote separator)) -1)]
-    (into {} (map (fn [[k _ kind] v] [k (coerce kind (or v ""))]) fields vals))))
+(defn- malformed! [reason data]
+  ;; Do not include raw output. It may contain paths or user option values.
+  (throw (ex-info "Malformed tmux format output"
+                  (assoc data :type :babashka.tmux/malformed-output :reason reason))))
 
-(defn parse-lines [fields out]
-  (->> (str/split-lines (str out))
-       (remove str/blank?)
-       (mapv #(parse-line fields %))))
+(defn parse-records
+  "Parse complete records from stdout, retaining newlines inside fields."
+  [{:keys [fields separator end]} out]
+  (let [boundary (re-pattern (java.util.regex.Pattern/quote (str end "\n")))
+        delimiter (re-pattern (java.util.regex.Pattern/quote separator))
+        rows (str/split out boundary -1)]
+    (when-not (empty? (peek rows))
+      (malformed! :incomplete-record {}))
+    (mapv (fn [row]
+            (let [values (if (and (empty? fields) (empty? row)) []
+                           (str/split row delimiter -1))]
+              (when-not (= (count fields) (count values))
+                (malformed! :field-count {:expected (count fields) :actual (count values)}))
+              (into {} (map (fn [[k _ kind] v] [k (coerce kind v)]) fields values))))
+          (pop rows))))
+
+(defn parse-record [spec out]
+  (let [rows (parse-records spec out)]
+    (when-not (= 1 (count rows))
+      (malformed! :record-count {:expected 1 :actual (count rows)}))
+    (first rows)))
 
 (defn select-fields
   "Field triples from `spec` (an ordered seq of triples) for the keys in
@@ -292,10 +418,13 @@
   (into (sorted-map)
         (comp (remove str/blank?)
               (map (fn [line]
-                     (if (str/starts-with? line "-")
-                       [(subs line 1) nil]
-                       (let [i (str/index-of line "=")]
-                         [(subs line 0 i) (subs line (inc i))])))))
+                     ;; A name may itself start with a dash. Only a line
+                     ;; without an assignment denotes removal.
+                     (if-let [i (str/index-of line "=")]
+                       [(subs line 0 i) (subs line (inc i))]
+                       (if (str/starts-with? line "-")
+                         [(subs line 1) nil]
+                         (malformed! :environment-entry {}))))))
         (str/split-lines (str out))))
 
 (defn complete-utf8-length

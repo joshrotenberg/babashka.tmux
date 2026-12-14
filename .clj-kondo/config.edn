@@ -1,0 +1,2 @@
+{:hooks {:macroexpand {babashka.tmux/with-temp-server hooks.scope/with-resource
+                       babashka.tmux.control/with-connection hooks.scope/with-resource}}}

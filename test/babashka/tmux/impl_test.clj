@@ -11,8 +11,11 @@
     ;; a\; becomes a\\;
     (is (= (str "a" "\\\\" ";") (impl/escape-arg (str "a" "\\" ";"))))))
 
-(deftest escape-start-dir-test
-  (is (= "/tmp/a##b" (impl/escape-start-dir "/tmp/a#b"))))
+(deftest format-arg-test
+  (is (nil? (impl/format-arg nil)))
+  (is (= "/tmp/a##b" (impl/format-arg "/tmp/a#b")))
+  (is (= "##{pid}####" (impl/format-arg "#{pid}##")))
+  (is (= "#{pid}" (impl/format-arg (impl/->Format "#{pid}")))))
 
 (deftest shell-quote-test
   (is (= "'abc'" (impl/shell-quote "abc")))
@@ -20,10 +23,11 @@
 
 (deftest command-args-test
   (is (= [] (impl/command-args {})))
-  (is (= ["'vim'"] (impl/command-args {:cmd ["vim"]})) "one item is quoted for sh -c")
-  (is (= ["'/a b/prog'"] (impl/command-args {:cmd ["/a b/prog"]})))
-  (is (= ["vim" "x"] (impl/command-args {:cmd ["vim" "x"]})))
-  (is (= ["echo hi && sleep 1"] (impl/command-args {:shell "echo hi && sleep 1"})))
+  (is (= ["--" "'vim'"] (impl/command-args {:cmd ["vim"]})) "one item is quoted for sh -c")
+  (is (= ["--" "'/a b/prog'"] (impl/command-args {:cmd ["/a b/prog"]})))
+  (is (= ["--" "vim" "x"] (impl/command-args {:cmd ["vim" "x"]})))
+  (is (= ["--" "-Q" "-k"] (impl/command-args {:cmd ["-Q" "-k"]})))
+  (is (= ["--" "echo hi && sleep 1"] (impl/command-args {:shell "echo hi && sleep 1"})))
   (is (thrown? clojure.lang.ExceptionInfo (impl/command-args {:cmd ["a"] :shell "b"})))
   (is (thrown? clojure.lang.ExceptionInfo (impl/command-args {:cmd "vim"}))))
 
@@ -59,17 +63,27 @@
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"longer than"
                         (impl/check-socket-path! {:socket-name (apply str (repeat 120 "a"))}))))
 
-(deftest parse-lines-test
+(deftest format-records-test
   (let [fields [[:id "#{pane_id}" :str] [:width "#{pane_width}" :int]
                 [:dead? "#{pane_dead}" :bool] [:status "#{pane_dead_status}" :int]]
-        sep impl/separator]
-    (is (= "#{pane_id}|~bbtmux~|#{pane_width}|~bbtmux~|#{pane_dead}|~bbtmux~|#{pane_dead_status}"
-           (impl/format-string fields)))
+        {sep :separator end :end :as spec} (impl/record-format fields)
+        row (str "%1" sep "80" sep "0" sep end "\n")]
+    (is (not= sep (:separator (impl/record-format fields))))
+    (is (= (str "#{pane_id}" sep "#{pane_width}" sep "#{pane_dead}" sep "#{pane_dead_status}" end)
+           (:format spec)))
     (is (= [{:id "%1" :width 80 :dead? false :status nil}
             {:id "%2" :width 40 :dead? true :status 3}]
-           (impl/parse-lines fields (str "%1" sep "80" sep "0" sep "\n"
-                                         "%2" sep "40" sep "1" sep "3\n"))))
-    (is (= [] (impl/parse-lines fields "")))))
+           (impl/parse-records spec (str row "%2" sep "40" sep "1" sep "3" end "\n"))))
+    (is (= [] (impl/parse-records spec "")))
+    (doseq [[out reason] [[(str row "private") :incomplete-record]
+                          [(str "private" end "\n") :field-count]
+                          [(str "private" sep row) :field-count]
+                          [(str row row) :record-count]
+                          ["" :record-count]]]
+      (let [e (try (impl/parse-record spec out) nil (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :babashka.tmux/malformed-output (:type (ex-data e))))
+        (is (= reason (:reason (ex-data e))))
+        (is (not (re-find #"private" (str e (ex-data e)))))))))
 
 (deftest select-fields-test
   (let [spec [[:a "#{a}" :str] [:b "#{b}" :int]]]
@@ -91,5 +105,7 @@
          (impl/unquote-value "\"a\\tb\\nc\\rd\\001e\\033f\\\\g\\\"h\\$i#j ü~k\""))))
 
 (deftest parse-environment-test
+  (is (= {"-g" "-r" "-gone" nil} (impl/parse-environment "-g=-r\n--gone\n")))
+  (is (thrown? clojure.lang.ExceptionInfo (impl/parse-environment "missing-assignment\n")))
   (is (= {"A" "1" "B" "x=y" "GONE" nil}
          (impl/parse-environment "A=1\nB=x=y\n-GONE\n"))))
