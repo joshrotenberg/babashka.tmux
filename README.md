@@ -1263,7 +1263,11 @@ tmux. The jobs log the versions they run.
 CI caches Maven and Git dependencies by OS, architecture, runtime,
 Babashka version and the contents of `bb.edn` and `deps.edn`. On a cache
 miss, the preparation step downloads the dependencies. If preparation
-fails, CI retries after 5 and 15 seconds. Test failures end the job.
+fails, CI waits 5 seconds and prefetches the test classpath from Maven
+Central's alternate endpoint (`repo.maven.apache.org`). This fills the
+shared local Maven cache for the pinned test runner, then CI checks the
+original runtime again. A final attempt after 15 seconds uses the default
+repository settings. Test failures end the job.
 
 To run preparation separately or check the retry logic offline, use
 
