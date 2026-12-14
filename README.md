@@ -472,6 +472,34 @@ The driver checks the target type advertised by `list-commands`.
 A missing client raises `:babashka.tmux/client-not-found`. The terminal
 can detach or change focus between the lookup and the command.
 
+### Terminal prompts
+
+Use `command-prompt!` to ask for one line in the status bar of an
+attached, writable terminal. Pass its exact `:name` from `list-clients`.
+A control connection can send the prompt and keep handling other commands.
+
+```clojure
+(def answer (tmux/command-prompt! srv client "Project" {:initial "sandbox"}))
+(when-some [project @answer]
+  (println "Selected" (pr-str project)))
+```
+
+The label and optional initial text are literal single-line strings.
+Enter returns the submitted text through the future, preserving spaces
+and even an empty string. Escape or a terminal that detaches while
+waiting yields `nil`. If another prompt is already open, tmux leaves it
+in place and the second future also yields `nil`. A client already
+missing at lookup raises `:babashka.tmux/client-not-found`.
+
+tmux parses a fixed command block before inserting the answer, so the
+response stays data. Treat it as untrusted input in subsequent commands.
+Avoid secrets because tmux can retain answers in prompt history.
+
+The driver checks the terminal name and PID once a second while waiting.
+This releases the waiting process on older tmux versions after a detach.
+If the server map has a `:timeout-ms`, allow time for a human reply.
+A timeout stops the sender and can leave the prompt on screen.
+
 ### Interactive menus
 
 `display-menu!` takes the exact `:name` of an attached, writable terminal
@@ -738,6 +766,7 @@ The following behavior was checked with tmux 3.5a, 3.7c and 3.8.
 | Session and window names on creation and rename, including the first window | Expands formats | Literal by default, accepts `fmt` |
 | Pane title, `:cwd` on creation and respawn, `save-buffer!` path | Expands formats | Literal by default, accepts `fmt` |
 | `display-message!` text | Expands formats and time without `-l` | Uses `-l` unless passed `fmt` |
+| `command-prompt!` label and initial text | Splits on commas and expands time and formats | Literal single-line strings |
 | `display-menu!` title and labels | Expands formats and renders styles | Literal by default, accepts `fmt` |
 | `display-popup!` title and working directory | Expands formats and renders title styles | Literal by default, accepts `fmt` |
 | `break-pane!` name and paste buffer names | No expansion | Plain strings |
@@ -930,9 +959,9 @@ notifications as they happen.
   the recipient's binding context.
 - [Messages to control clients](#client-messages-and-history) use a
   subprocess so the message arrives outside the command reply.
-- [Interactive menus](#interactive-menus) and [terminal popups](#terminal-popups)
-  use a separate process so the connection remains available while tmux
-  waits for the user.
+- [Terminal prompts](#terminal-prompts), [interactive menus](#interactive-menus)
+  and [terminal popups](#terminal-popups) use a separate process so the
+  connection remains available while tmux waits for the user.
 - `source-file` and its alias `source` use a separate client, including in
   `control/command!`. Commands inside a config file generate extra replies
   that could otherwise be mistaken for responses to later calls. Pass an

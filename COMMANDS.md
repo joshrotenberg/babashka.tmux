@@ -1,7 +1,7 @@
 # tmux command coverage
 
 The 3.5a, 3.7c and 3.8 releases advertise 90, 91 and 92 commands respectively.
-Of the 92 distinct command names, 71 have dedicated entry points here.
+Of the 92 distinct command names, 72 have dedicated entry points here.
 Use [tmux! or batch!](README.md#formats-channels-and-raw-commands) for
 commands marked **raw** and for flags outside a wrapper's scope.
 
@@ -30,6 +30,9 @@ function docstring for the Clojure options.
 - The capability predicates describe what tmux advertises. For example,
   3.5a accepts `split-window -p 40` but omits `-p` from its help. Use
   `(tmux/split-window! srv pane {:size "40%"})` for the portable `-l` form.
+- [Terminal prompts](README.md#terminal-prompts) ask for one line.
+  On 3.5a and 3.7c the native command can keep waiting after the terminal
+  detaches. The wrapper checks the client name and PID while waiting.
 - [Interactive menus](README.md#interactive-menus) run in a separate
   process. On 3.5a and 3.7c the display command waits for dismissal.
   On 3.8 it returns immediately.
@@ -62,14 +65,14 @@ function docstring for the Clojure options.
 | `clear-history` | `clear-history!` | `t` |
 | `clear-prompt-history` | raw | — |
 | `clock-mode` | raw | — |
-| `command-prompt` | raw | — |
+| `command-prompt` | `command-prompt!` | `Ipt` |
 | `confirm-before` | raw | — |
 | `copy-mode` | `copy-mode!` | `deut` |
 | `customize-mode` | raw | — |
 | `delete-buffer` | `delete-buffer!` | `b` |
 | `detach-client` | `detach-client!` | `ast` |
 | `display-menu` | `display-menu!` | `ctT` |
-| `display-message` | `display-message!`, `query`, `session`, `window`, `pane`, `server-info`, `pane-identity`, `same-pane?` | `cCdlNpt` |
+| `display-message` | `display-message!`, `command-prompt!`, `query`, `session`, `window`, `pane`, `server-info`, `pane-identity`, `same-pane?` | `cCdlNpt` |
 | `display-panes` | `display-panes!` | `bdt` |
 | `display-popup` | `display-popup!`, `clear-overlay!` | `cCdeEhtTw` |
 | `find-window` | raw | — |
@@ -133,7 +136,7 @@ function docstring for the Clojure options.
 | `show-options` | `show-options`, `show-option` | `Agpqstvw` |
 | `show-prompt-history` | raw | — |
 | `show-window-options` | raw | — |
-| `source-file` | `source-file!`, `source-string!` | `Fnqtv` |
+| `source-file` | `source-file!`, `source-string!`, `command-prompt!` | `Fnqtv` |
 | `split-window` | `split-window!` | `bcdefFhlPtvZ` |
 | `start-server` | `start-server!` | — |
 | `suspend-client` | raw | — |
@@ -147,12 +150,9 @@ function docstring for the Clojure options.
 
 ## Priorities for further wrappers
 
-1. **Prompts.** Test on an attached terminal using a
-   private pseudo-terminal. Cover cancellation, client loss and quoting of
-   command templates. A control connection alone cannot show a user a prompt.
-2. **New pane types.** Check the advertised options and test creation,
+1. **New pane types.** Check the advertised options and test creation,
    position, focus, movement and cleanup before exposing each feature.
-3. **Shell and conditional commands.** Keep these raw until the API can
+2. **Shell and conditional commands.** Keep these raw until the API can
    distinguish trusted shell text, tmux formats, argv and nested tmux
    commands. `if-shell -F` tests a format. Ordinary `if-shell` runs a shell.
    Cover both branches, quoting, asynchronous completion and errors without

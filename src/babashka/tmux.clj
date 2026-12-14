@@ -300,7 +300,7 @@
     (throw (ex-info "Expected an attached client name" {:type ::invalid-target})))
   (impl/checked-argv [client])
   (or (some #(when (= client (:name %)) %)
-            (list-clients server {:fields [:name :tty :readonly?]
+            (list-clients server {:fields [:name :pid :tty :readonly?]
                                   :extra {:session-id "#{session_id}"
                                           :pane-id "#{pane_id}"
                                           :control-mode "#{client_control_mode}"}}))
@@ -352,6 +352,46 @@
       (throw (ex-info "Client is read-only" {:type ::read-only-client :client client})))
     (check-sender! server)
     dest))
+
+(defn- prompt-text [s label?]
+  (when-not (and (string? s) (or (not label?) (seq s)) (not (re-find #"\p{Cc}" s)))
+    (throw (ex-info "Expected single-line prompt text" {:type ::invalid-argument})))
+  ;; tmux splits on commas before expanding time and formats. The label
+  ;; then goes through a second pass for status line styles.
+  (str/escape s {\, "#{a:44}" \% "#{a:37}" \# (if label? "#{a:35}#{a:35}" "#{a:35}")}))
+
+(defn- prompt-response [server client pid script]
+  ;; Before 3.8 a detach can leave command-prompt waiting indefinitely.
+  ;; Check the original terminal process while the sender is blocked.
+  (let [sender (future (impl/run server ["source-file" "-"] {:in script}))]
+    (try
+      (loop []
+        (let [out (deref sender 1000 ::waiting)]
+          (if (= ::waiting out)
+            (when (some #(and (= client (:name %)) (= pid (:pid %)))
+                        (list-clients server {:fields [:name :pid]}))
+              (recur))
+            ;; A submitted empty string prints a newline. Escape prints nothing.
+            (when (seq out) (subs out 0 (dec (count out)))))))
+      (finally (future-cancel sender)))))
+
+(defn command-prompt!
+  "Ask for one line on a writable terminal by exact client name. The label
+  and optional :initial value are literal strings. Returns a future for
+  the submitted text (possibly empty), or nil inside the future if no
+  answer was submitted. tmux may save answers in prompt history."
+  ([server client label] (command-prompt! server client label nil))
+  ([server client label {:keys [initial] :or {initial ""}}]
+   (let [label (prompt-text label true)
+         initial (prompt-text initial false)
+         {:keys [pid]} (interactive-terminal server client)
+         ;; Parse the command block before tmux substitutes the answer.
+         ;; No submitted text is parsed as a command or expanded as a format.
+         script (str (impl/command-line ["command-prompt" "-t" client "-p" label "-I" initial])
+                     " { display-message -p -l -- '%1' }\n")]
+     (require-flags! server "command-prompt" ["-t" "-p" "-I"])
+     (require-flags! server "display-message" ["-p" "-l"])
+     (future (prompt-response (dissoc server :control) client pid script)))))
 
 (defn display-menu!
   "Show a menu on an attached writable terminal by exact client name.
