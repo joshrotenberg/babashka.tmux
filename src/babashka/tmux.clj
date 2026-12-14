@@ -23,7 +23,9 @@
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
             [babashka.tmux.impl :as impl :refer [flag opt target-args]]
+            [babashka.tmux.impl.lifecycle :as lifecycle]
             [babashka.tmux.impl.scope :as scope]
+            [babashka.tmux.impl.snapshot :as snapshot]
             [clojure.string :as str]))
 
 (set! *warn-on-reflection* true)
@@ -620,6 +622,86 @@
   ([server target] (pane server target nil))
   ([server target opts]
    (lookup server :pane target opts)))
+
+(defn- observed-server [server]
+  (try (server-info server)
+       (catch clojure.lang.ExceptionInfo e
+         (when-not (no-server? e) (throw e)))))
+
+(defn- snapshot-rows [server]
+  (let [sessions (list-sessions server)]
+    (if (empty? sessions)
+      {:sessions sessions}
+      (try
+        {:sessions sessions
+         :windows (list-windows server {:all? true})
+         :panes (list-panes server {:all? true :extra {:window-index "#{window_index}"}})
+         :clients (list-clients server {:extra {:created "#{client_created}"
+                                                :session-id "#{session_id}"
+                                                :index "#{window_index}"
+                                                :window-id "#{window_id}"
+                                                :pane-id "#{pane_id}"}})}
+        (catch clojure.lang.ExceptionInfo e
+          ;; The last session can disappear between lists. Still read server
+          ;; identity again to distinguish a restart from a lost target.
+          (when-not (= "no current target" (str/trim (str (:err (ex-data e)))))
+            (throw e)))))))
+
+(defn- read-snapshot [server before]
+  (let [rows (snapshot-rows server)]
+    (snapshot/assemble before (observed-server server) rows)))
+
+(defn snapshot
+  "Read one server into immutable data, or nil if no server is running.
+  :sessions, :windows and :panes are indexed by ID within :server.
+  :links is keyed by [session-id index]. :clients and :attachments share
+  [client-name pid creation-time] keys.
+
+  Uses at most six commands. The reads are not atomic. A changed server
+  or inconsistent references throw :babashka.tmux/inconsistent-snapshot."
+  [server]
+  (when-let [before (observed-server server)]
+    (read-snapshot server before)))
+
+(defn diff-snapshots
+  "Compare two snapshot results without contacting tmux. Return a vector
+  of events ordered by object kind and ID, with :type, :id, :before and
+  :after. An absent or replaced server yields a single boundary event
+  without :id. Pass nil only for a confirmed absent server."
+  [before after]
+  (lifecycle/diff-snapshots before after))
+
+(defn locate
+  "Locate the pane identified by TMUX and TMUX_PANE in the process
+  environment or an explicit string-keyed map. Reads only that socket.
+
+  Returns :server (server-info), :pane-id, :window-id, :pane-active?,
+  :dead?, :launch-session-id and the current :links from a snapshot.
+  :session-id is nil when the window belongs to multiple sessions.
+  Throws ex-info for missing or invalid variables, a missing or replaced
+  server, or a vanished pane."
+  ([] (locate (System/getenv)))
+  ([env]
+   (let [{:keys [socket-path server-pid pane-id launch-session-id]} (impl/parse-location-env env)
+         server {:socket-path socket-path}
+         info (observed-server server)]
+     (when-not info
+       (throw (ex-info "No tmux server at the socket recorded in TMUX"
+                       {:type ::no-server :socket-path socket-path})))
+     (when-not (= server-pid (:pid info))
+       (throw (ex-info "The tmux server PID differs from TMUX"
+                       {:type ::server-changed :expected-pid server-pid :actual-pid (:pid info)})))
+     (let [{:keys [panes links]} (read-snapshot server info)
+           {:keys [window-id active? dead?]} (get panes pane-id)]
+       (when-not window-id
+         (throw (ex-info "The pane recorded in TMUX_PANE is gone"
+                         {:type ::pane-not-found :pane-id pane-id})))
+       (let [memberships (into {} (filter (fn [[_ link]] (= window-id (:window-id link)))) links)
+             sessions (set (map :session-id (vals memberships)))]
+         {:server (assoc info :socket-path socket-path) :pane-id pane-id :window-id window-id
+          :pane-active? active? :dead? dead? :launch-session-id launch-session-id
+          :session-id (when (= 1 (count sessions)) (first sessions))
+          :links memberships})))))
 
 (defn select-pane!
   "Make pane `target` active, or select its neighbour in `:direction`
