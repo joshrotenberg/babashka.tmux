@@ -26,11 +26,13 @@ jobs:
             tmux: '3.8'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      BB_VERSION: '1.13.231'
     steps:
       - uses: actions/checkout@v4
       - uses: DeLaGuardo/setup-clojure@13.4
         with:
-          bb: '1.13.231'
+          bb: ${{ env.BB_VERSION }}
 
       - name: Build pinned tmux
         if: runner.os == 'Linux'
@@ -51,6 +53,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Cache Clojure dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+          key: deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.runtime }}-${{ env.BB_VERSION }}-${{ hashFiles('bb.edn', 'deps.edn') }}
+
+      - name: Prepare test dependencies
+        run: script/prepare-test-deps "${{ matrix.runtime }}"
 
       - name: Test on the JVM
         if: matrix.runtime == 'jvm'
@@ -82,6 +95,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Check dependency retries
+        run: script/test-prepare-deps
       - uses: DeLaGuardo/setup-clojure@13.4
         with:
           clj-kondo: '2026.12.07'

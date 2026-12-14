@@ -1260,6 +1260,19 @@ SHA-256. It runs Babashka on all three, repeats the timeout and shutdown
 tests on 3.8 and runs the JVM suite on 3.8. macOS uses Homebrew's current
 tmux. The jobs log the versions they run.
 
+CI caches Maven and Git dependencies by OS, architecture, runtime,
+Babashka version and the contents of `bb.edn` and `deps.edn`. On a cache
+miss, the preparation step downloads the dependencies. If preparation
+fails, CI retries after 5 and 15 seconds. Test failures end the job.
+
+To run preparation separately or check the retry logic offline, use
+
+```sh
+script/prepare-test-deps babashka
+script/prepare-test-deps jvm
+script/test-prepare-deps  # simulates success, retries and failure offline
+```
+
 To reproduce one Linux job on Ubuntu, choose a version and build it into
 a temporary directory. The build leaves the system tmux in place.
 
