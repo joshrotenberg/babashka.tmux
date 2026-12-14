@@ -1297,11 +1297,10 @@ Babashka version and the contents of `bb.edn` and `deps.edn`. When either
 file changes, CI can reuse earlier downloads for the same platform and
 runtime. Release builds only restore an exact JVM cache match from
 `main`. Preparation fetches any missing dependencies. If preparation
-fails, CI waits 5 seconds and prefetches the requested classpath from Maven
-Central's alternate endpoint (`repo.maven.apache.org`). This fills the
-shared local Maven cache for the test runner or build tools, then CI checks the
-original runtime again. A final attempt after 15 seconds uses the default
-repository settings. Test failures end the job.
+fails, CI waits 5 seconds and tries Google's Maven Central mirror. A
+second retry uses `repo.maven.apache.org` after 15 seconds. Each successful
+prefetch populates the local Maven cache and is checked with the original
+command. Tests run once after preparation succeeds.
 
 To run preparation separately or check the retry logic offline, use
 

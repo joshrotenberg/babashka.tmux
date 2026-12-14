@@ -22,6 +22,13 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      - name: Check Clojars configuration
+        env:
+          HAS_DEPLOY_TOKEN: ${{ secrets.CLOJARS_TOKEN != '' }}
+        run: |
+          if [[ "$HAS_DEPLOY_TOKEN" != true ]]; then
+            echo "::warning::Configure CLOJARS_TOKEN before merging a release PR."
+          fi
       # Use a repository token for CI on release PRs. See RELEASING.md.
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
@@ -60,8 +67,7 @@ jobs:
           key: deps-v1-${{ runner.os }}-${{ runner.arch }}-jvm-${{ env.BB_VERSION }}-${{ hashFiles('bb.edn', 'deps.edn') }}
       - name: Build pinned tmux
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential bison libevent-dev libncurses-dev pkg-config
+          script/install-tmux-deps
           script/build-tmux 3.8 "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Test the release tag

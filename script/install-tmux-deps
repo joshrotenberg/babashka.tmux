@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# GitHub's Ubuntu 24.04 image includes unrelated vendor repositories.
+# All the packages for building tmux come from Ubuntu itself.
+set -euo pipefail
+ubuntu=(-o Acquire::Retries=3)
+if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+  ubuntu+=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+           -o Dir::Etc::sourceparts=-)
+fi
+sudo apt-get "${ubuntu[@]}" update
+sudo apt-get "${ubuntu[@]}" install -y build-essential bison libevent-dev libncurses-dev pkg-config
