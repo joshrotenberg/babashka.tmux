@@ -1,34 +1,83 @@
-# Naming and compatibility
+# Migrating to clj-tmux
 
-Proposal for [#18](https://github.com/joshrotenberg/babashka.tmux/issues/18).
-No rename has been approved. Keep using the [current Git dependency](README.md#install)
-and the `babashka.tmux` namespaces.
+The project is now [joshrotenberg/clj-tmux](https://github.com/joshrotenberg/clj-tmux).
+The same library runs on Babashka and JVM Clojure. The public API uses a
+project-specific prefix to reduce the chance of a classpath collision
+with another library that supplies `tmux/core.clj`.
 
-## Recommendation
+## Update the Git dependency
 
-If the project wants a name that signals support for both runtimes, prefer
-`clj-tmux` over `tmux`. Keep the repository, dependency key and Clojure
-namespaces separate decisions. A repository rename alone requires no source
-changes to `require` forms.
+In `bb.edn` or `deps.edn`, replace the old dependency with the
+[installation example](README.md#install). Use a commit containing the
+new namespaces. Keep one entry for the library in the dependency graph.
 
-| Public surface | Today | Project-prefixed option | Short option | Suggested alias |
-| --- | --- | --- | --- | --- |
-| Driver and server maps | `babashka.tmux` | `clj-tmux.core` | `tmux.core` | `tmux` |
-| Control connections | `babashka.tmux.control` | `clj-tmux.control` | `tmux.control` | `control` |
-| Pane input, output and watchers | `babashka.tmux.io` | `clj-tmux.io` | `tmux.io` | `io` |
+| Setting | Previous | Current |
+| --- | --- | --- |
+| Git dependency key | `io.github.joshrotenberg/babashka.tmux` | `io.github.joshrotenberg/clj-tmux` |
+| Git URL | `https://github.com/joshrotenberg/babashka.tmux` | `https://github.com/joshrotenberg/clj-tmux` |
 
-The short option is easy to type but claims a generic top-level namespace.
-Two dependencies with a `tmux/core.clj` resource can shadow each other on
-the classpath. Aliases keep call sites equally short under either option.
-The prefixed files would live under `src/clj_tmux/` with names `core.clj`,
-`control.clj` and `io.clj`. Clojure converts the hyphen to an underscore.
+GitHub redirects the old URL. Existing pinned revisions keep their original
+namespaces. To update a local clone, run
 
-Treat documented functions, macros, options, result and event maps, and
-error keywords in the public namespaces as the compatibility surface.
-Include `babashka.tmux.lifecycle` if [#20](https://github.com/joshrotenberg/babashka.tmux/pull/20)
-lands, using the same prefix and the alias `lifecycle`. Keep
-`babashka.tmux.impl`, its subnamespaces, test helpers and the internals of
-connections and watchers private to the library.
+```sh
+git remote set-url origin https://github.com/joshrotenberg/clj-tmux.git
+```
+
+## Update require forms at your own pace
+
+| API | Existing namespace | New namespace | Suggested alias |
+| --- | --- | --- | --- |
+| Driver and server maps | `babashka.tmux` | `clj-tmux.core` | `tmux` |
+| Control connections | `babashka.tmux.control` | `clj-tmux.control` | `control` |
+| Pane input and output | `babashka.tmux.io` | `clj-tmux.io` | `io` |
+| Lifecycle watchers | `babashka.tmux.lifecycle` | `clj-tmux.lifecycle` | `life` |
+
+```clojure
+(require '[clj-tmux.core :as tmux]
+         '[clj-tmux.control :as control]
+         '[clj-tmux.io :as io]
+         '[clj-tmux.lifecycle :as life])
+```
+
+Keep your existing aliases to leave calls such as `tmux/list-panes`
+unchanged. The four original namespaces still work, including the scope
+macros. They share the same implementation and can use the same server
+maps, connections and watchers. No removal date is scheduled. Removing
+these entry points would require an announced breaking release.
+
+**Keep error keywords unchanged.** For example, if you switch the
+`control` alias to `clj-tmux.control`, replace `::control/closed` with
+`:babashka.tmux.control/closed`. Auto-resolved keywords change when
+their alias changes. The library still returns the original literal
+keywords so existing error handlers keep working.
+
+The implementation files live under `src/clj_tmux/`. The `impl`
+namespaces, internal records and test helpers are private. Code that
+redefines a Var for testing should target its definition in the new
+namespace. The original Vars hold references to the same functions.
+
+To roll back, restore the old require forms and pin the last revision
+before the namespace migration,
+[`998be821fc14619202fc72088d422371b884edd9`](https://github.com/joshrotenberg/clj-tmux/commit/998be821fc14619202fc72088d422371b884edd9).
+The new Git URL works with that revision too.
+
+## Verify a downstream consumer
+
+Run these commands from the checkout root with tmux on `PATH` and Java
+installed. The consumer uses `:local/root` and its own dependency file.
+
+```sh
+cd test/consumer
+bb --config deps.edn smoke.clj
+bb clojure -M smoke.clj
+```
+
+The consumer mixes all four namespace pairs on one private server,
+sends input over control mode, checks a lifecycle snapshot and verifies
+the closed-connection error. CI runs it on both runtimes with tmux 3.8.
+To check a Git revision from outside the checkout, copy `smoke.clj` to
+an empty directory, use the [Git dependency](README.md#install) in
+`deps.edn` there and run the same two commands.
 
 ## Name checks on 2026-12-14
 
@@ -44,53 +93,5 @@ connections and watchers private to the library.
   returned no matches. Neither registry returned metadata for the proposed
   `io.github.joshrotenberg/clj-tmux` coordinate.
 
-These searches cover indexed public results only. Repeat them and verify
-group ownership and publishing permissions before choosing a coordinate.
-
-## If a rename is approved
-
-1. Tag the last compatible revision and document its full SHA. Rename the
-   repository, keep the old path free for GitHub redirects and test both
-   URLs from fresh dependency caches. Update remotes, badges, docs, links
-   and CI references together.
-2. Update the Git example in both `bb.edn` and `deps.edn` instructions.
-   The hypothetical dependency below assumes the repository has moved.
-   Replace the old entry to avoid loading two copies of the library.
-
-   ```clojure
-   {:deps {io.github.joshrotenberg/clj-tmux
-           {:git/url "https://github.com/joshrotenberg/clj-tmux"
-            :git/sha "<full-tested-commit-sha>"}}}
-   ```
-
-3. If the namespaces also change, add the new entry points in the same
-   dependency. Keep the existing namespaces callable through a documented
-   transition period. Use explicit forwarding definitions for qualified
-   calls and preserve arities, macro expansion and metadata. Keep one
-   implementation and preserve literal error keywords such as
-   `:babashka.tmux.control/closed`. Moving a definition that uses
-   `::closed` can silently change its value.
-4. Run both old and new consumer examples on Babashka and the JVM in CI.
-   Check mixed calls on the same server and connection, update lint hooks
-   and examples, and run the full Linux and macOS suites. Publish the
-   alias mapping, tested SHAs, deprecation window and rollback instructions
-   in the release notes. Remove old entry points only in an announced
-   breaking release.
-
-## Check a downstream consumer
-
-From the checkout root, run the same standalone consumer on both runtimes
-with tmux on `PATH` and Java installed.
-
-```sh
-cd test/consumer
-bb --config deps.edn smoke.clj
-bb clojure -M smoke.clj
-```
-
-The consumer resolves the checkout via `:local/root`. It starts a private
-server by subprocess, queries the pane and sends input through control mode,
-checks the closed-connection keyword and cleans up. To test a Git revision,
-copy `smoke.clj` to an empty directory, put the [installation map](README.md#install)
-in `deps.edn` there with the exact SHA, and run the two commands from that
-directory. This also checks dependency resolution outside the checkout.
+These searches cover indexed public results only. The installation
+example uses a Git dependency. No registry publication is required.

@@ -5,8 +5,8 @@ Of the 92 distinct command names, 75 have dedicated entry points here.
 Use [tmux! or batch!](README.md#formats-channels-and-raw-commands) for
 commands marked **raw** and for flags outside a wrapper's scope.
 
-Names without a prefix refer to `babashka.tmux`. The `control/` prefix
-refers to `babashka.tmux.control`. Each letter or digit in the last column
+Names without a prefix refer to `clj-tmux.core`. The `control/` prefix
+refers to `clj-tmux.control`. Each letter or digit in the last column
 is a separate short flag used by at least one of the listed functions,
 including flags the library sets internally. For example, `pt` means
 `-p` and `-t`. The flags aren't necessarily valid together. Read the
