@@ -98,6 +98,7 @@
    :pane [[:id "#{pane_id}" :str]
           [:index "#{pane_index}" :int]
           [:active? "#{pane_active}" :bool]
+          [:marked? "#{pane_marked}" :bool]
           [:width "#{pane_width}" :int]
           [:height "#{pane_height}" :int]
           [:left "#{pane_left}" :int]
@@ -700,6 +701,12 @@
   ([server target opts]
    (lookup server :pane target opts)))
 
+(defn marked-pane-id
+  "The server's marked pane ID, or nil. Linked windows can produce
+  several matching rows, all for the same pane."
+  [server]
+  (:id (first (list-panes server {:all? true :fields [:id] :filter "#{pane_marked}"}))))
+
 (defn- observed-server [server]
   (try (server-info server)
        (catch clojure.lang.ExceptionInfo e
@@ -791,6 +798,34 @@
                                 nil [] :up ["-U"] :down ["-D"] :left ["-L"] :right ["-R"]
                                 (throw (ex-info "Invalid pane direction" {:direction direction}))))))
    nil))
+
+(defn mark-pane!
+  "Mark the pane at `target` without selecting it. Replaces the server's
+  previous mark. Marking the same pane again leaves the mark in place.
+  Throws ::mark-failed if tmux ignores the request, e.g. under zoom.
+  Coordinate concurrent writers because select-pane -m is a toggle."
+  [server target]
+  (when-not (and (string? target) (not (str/blank? target)))
+    (throw (ex-info "Expected a pane target" {:type ::invalid-target})))
+  (require-flags! server "select-pane" ["-m" "-t"])
+  (let [{:keys [id mark]} (pane server target {:fields [:id] :extra {:mark "#{pane_marked}"}})]
+    (when-not id
+      (throw (ex-info "Pane not found" {:type ::pane-not-found :target target})))
+    ;; An unknown format expands to an empty string. Never toggle blindly.
+    (when-not (#{"0" "1"} mark)
+      (throw (ex-info "tmux cannot report pane marks" {:type ::unsupported :format "pane_marked"})))
+    (when (= "0" mark)
+      (impl/run server ["select-pane" "-m" "-t" id])
+      (when-not (= "1" (query server id "#{pane_marked}"))
+        (throw (ex-info "Pane was not marked" {:type ::mark-failed :pane-id id})))))
+  nil)
+
+(defn clear-pane-mark!
+  "Clear the server's mark without changing focus. Safe to repeat."
+  [server]
+  (require-flags! server "select-pane" ["-M"])
+  (impl/run server ["select-pane" "-M"])
+  nil)
 
 (defn last-pane!
   "Select the most recently active other pane in window `target`."

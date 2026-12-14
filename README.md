@@ -387,6 +387,41 @@ Also: `kill-session!`, `rename-session!`, `kill-window!`, `rename-window!`,
 `join-pane!`, `move-pane!`, `break-pane!`, `resize-pane!`, `respawn-pane!`,
 `pipe-pane!`, `clear-history!`.
 
+### Pane marks
+
+tmux keeps one marked pane per server. Marking a pane leaves focus alone.
+Some commands, including `swap-pane`, use the mark as their default source.
+
+```clojure
+(tmux/with-temp-server [srv]
+  (let [{p :pane-id} (tmux/new-session! srv {:cmd ["cat"]})
+        {q :pane-id} (tmux/split-window! srv p {:cmd ["cat"]})]
+    (tmux/mark-pane! srv q)
+    (tmux/mark-pane! srv q)  ; still marked
+    (try
+      (tmux/pane srv (tmux/marked-pane-id srv) {:fields [:active? :marked?]})
+      (finally (tmux/clear-pane-mark! srv)))))
+;;=> {:active? false, :marked? true}
+```
+
+`marked-pane-id` returns the pane ID or `nil`. To see every window link
+that contains the mark, use a filtered list. Linked windows produce one
+row per link. Pane lookups, lists and snapshots also include `:marked?`.
+
+```clojure
+(tmux/list-panes srv {:all? true :filter "#{pane_marked}"
+                      :fields [:session-id :window-id :id]
+                      :extra {:window-index "#{window_index}"}})
+```
+
+`mark-pane!` resolves the target to a pane ID. It leaves an existing
+mark on that pane in place even if you address it through another link.
+A missing pane raises `:babashka.tmux/pane-not-found`. If tmux ignores the
+request because another pane is zoomed, the wrapper reports
+`:babashka.tmux/mark-failed` and leaves the zoom intact. Coordinate writers
+when sharing a server. tmux's `select-pane -m` toggles the mark, so the
+wrapper checks it before and after sending the command.
+
 ### Navigation and clients
 
 ```clojure

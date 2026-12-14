@@ -79,7 +79,7 @@ function docstring for the Clojure options.
 | `list-clients` | `list-clients` | `fFt` |
 | `list-commands` | `list-commands`, `supports-command?`, `supports-flag?` | `F` |
 | `list-keys` | `list-keys` | `N` |
-| `list-panes` | `list-panes` | `afFst` |
+| `list-panes` | `list-panes`, `marked-pane-id` | `afFst` |
 | `list-sessions` | `list-sessions`, `server-running?` | `fF` |
 | `list-windows` | `list-windows` | `afFt` |
 | `load-buffer` | `load-buffer!` | `b` |
@@ -108,7 +108,7 @@ function docstring for the Clojure options.
 | `run-shell` | raw | — |
 | `save-buffer` | `save-buffer!` | `ab` |
 | `select-layout` | `select-layout!` | `t` |
-| `select-pane` | `select-pane!`, `set-pane-title!`, `set-pane-input!` | `dDeLRtTUZ` |
+| `select-pane` | `select-pane!`, `mark-pane!`, `clear-pane-mark!`, `set-pane-title!`, `set-pane-input!` | `dDeLmMRtTUZ` |
 | `select-window` | `select-window!` | `t` |
 | `send-keys` | `send-keys!`, `send-client-keys!` | `cHKlNRtX` |
 | `send-prefix` | `send-prefix!` | `2t` |
@@ -139,9 +139,9 @@ function docstring for the Clojure options.
 
 ## Priorities for further wrappers
 
-1. **Pane selection and discovery.** Start with pane marks and filtered
-   lookups. Keep interactive pickers separate from data queries and test
-   the destination change for `display-panes`.
+1. **Interactive pane selection.** Keep pickers separate from
+   [marking and finding panes](README.md#pane-marks). Test the destination
+   change for `display-panes` with an attached terminal.
 2. **Prompts, menus and popups.** Test on an attached terminal using a
    private pseudo-terminal. Cover cancellation, client loss and quoting of
    command templates. A control connection alone cannot show a user a menu.
