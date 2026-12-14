@@ -1,7 +1,7 @@
 (ns babashka.tmux
   "Drive tmux from babashka by running the `tmux` binary.
 
-  Every function takes a server map as its first argument:
+  Commands take a server map as their first argument:
 
   - `:socket-name` runs tmux with `-L name`; `:socket-path` with `-S path`.
     `{}` is the default server.
@@ -9,6 +9,7 @@
     given, so servers started through this library do not load the user's
     configuration. Pass `:config nil` to load the default file.
   - `:tmux` is the tmux binary (default `\"tmux\"`).
+  - `:timeout-ms` limits the wait for a command response.
   - `:env` replaces and `:extra-env` adds to the environment of the tmux
     process. When tmux starts a server, the server inherits it.
 
@@ -22,6 +23,7 @@
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
             [babashka.tmux.impl :as impl :refer [flag opt target-args]]
+            [babashka.tmux.impl.scope :as scope]
             [clojure.string :as str]))
 
 (set! *warn-on-reflection* true)
@@ -36,7 +38,7 @@
   With `:escape? false` the arguments are passed to tmux unchanged.
 
   If the first of `args` is a map, it holds options: `:in` (a string passed on
-  stdin) and `:escape?` (default true)."
+  stdin), `:timeout-ms` (overrides the server default) and `:escape?` (default true)."
   [server & args]
   (let [[opts args] (if (map? (first args)) [(first args) (rest args)] [nil args])]
     (impl/run server (if (false? (:escape? opts)) (vec args) (impl/separators args)) opts)))
@@ -58,7 +60,10 @@
   "The format fields the list functions request, by object. Each entry is
   `[key format kind]`. Pass `:fields` (a vector of keys) to request a subset
   and `:extra` (a map of key to format string) to add your own."
-  {:session [[:id "#{session_id}" :str]
+  {:command [[:name "#{command_list_name}" :str]
+             [:alias "#{command_list_alias}" :str]
+             [:usage "#{command_list_usage}" :str]]
+   :session [[:id "#{session_id}" :str]
              [:name "#{session_name}" :str]
              [:windows "#{session_windows}" :int]
              [:attached "#{session_attached}" :int]
@@ -113,27 +118,44 @@
 
 (defn- list-command
   [server object command args {only :fields extra :extra filter :filter}]
-  (let [fs (impl/select-fields (fields object) only extra)
+  (let [spec (impl/record-format (impl/select-fields (fields object) only extra))
         out (try
               (impl/run server (-> [command]
                                    (into args)
                                    (into (opt "-f" filter))
-                                   (into ["-F" (impl/format-string fs)])))
+                                   (into ["-F" (:format spec)])))
               (catch clojure.lang.ExceptionInfo e
                 (if (impl/no-server? e) "" (throw e))))]
-    (impl/parse-lines fs out)))
+    (impl/parse-records spec out)))
 
 (defn- create-command
   "Run a creating command with `-P -F` and return the new ids."
   [server command args]
-  (let [out (impl/run server (-> [command "-P" "-F" (impl/format-string created-fields)]
-                                 (into args)))]
-    (first (impl/parse-lines created-fields out))))
+  (let [spec (impl/record-format created-fields)
+        out (impl/run server (into [command "-P" "-F" (:format spec)] args))]
+    (impl/parse-record spec out)))
 
 (defn- start-dir [cwd]
-  (opt "-c" (some-> cwd impl/escape-start-dir)))
+  (opt "-c" (impl/format-arg cwd)))
 
 ;;;; Formats
+
+(defn fmt
+  "Request tmux format expansion for a session or window name on creation
+  or rename, a pane title, a start directory, a save-buffer! path or a
+  display-message! message.
+  Use only trusted expressions. A tmux format can run shell commands."
+  [expression]
+  (when-not (string? expression)
+    (throw (ex-info "Expected a tmux format string" {})))
+  (impl/->Format expression))
+
+(defn- query-output [server target format]
+  (impl/run server (-> ["display-message" "-p"] (into (target-args target)) (conj "--" format))))
+
+(defn- query-record [server target fields]
+  (let [spec (impl/record-format fields)]
+    (impl/parse-record spec (query-output server target (:format spec)))))
 
 (defn query
   "Expand the tmux `format` string against `target` (a pane, window or
@@ -141,10 +163,51 @@
   Uses `display-message -p`. A target that no longer exists may expand every
   format to an empty string rather than fail."
   [server target format]
-  (str/trim-newline
-   (impl/run server (-> ["display-message" "-p"] (into (target-args target)) (conj format)))))
+  (str/trim-newline (query-output server target format)))
+
+(defn- lookup [server object target {only :fields extra :extra}]
+  ;; Include the id even for a projection. display-message may succeed with
+  ;; empty fields when the target has disappeared.
+  (let [spec (fields object)
+        id-format (some (fn [[k fmt]] (when (= k :id) fmt)) spec)
+        fs (into [[::id id-format :str]]
+                 (impl/select-fields spec only extra))]
+    (try
+      (let [m (query-record server target fs)]
+        (when (::id m) (dissoc m ::id)))
+      (catch clojure.lang.ExceptionInfo e
+        (when-not (or (impl/no-server? e)
+                      (re-find #"^can't find (session|window|pane):" (str (:err (ex-data e)))))
+          (throw e))))))
 
 ;;;; Server
+
+(defn list-commands
+  "Available tmux commands as maps of `:name`, `:alias` and `:usage`.
+  Some versions also list commands without a running server."
+  [server]
+  (list-command server :command "list-commands" [] nil))
+
+(defn- command-info [server command]
+  (let [cmd (name command)]
+    (some #(when (or (= cmd (:name %)) (= cmd (:alias %))) %) (list-commands server))))
+
+(defn supports-command?
+  "True if tmux lists this command name or alias."
+  [server command]
+  (boolean (command-info server command)))
+
+(defn- usage-flag? [usage flag]
+  (boolean (some #(str/includes? (second %) (subs flag 1))
+                 (re-seq #"(?:^|[\[| ])-([a-zA-Z0-9]+)" (or usage "")))))
+
+(defn supports-flag?
+  "True if the command usage advertises a short flag, e.g. \"-M\".
+  Checks both grouped flags and flags that take a value."
+  [server command flag]
+  (when-not (and (string? flag) (re-matches #"-[a-zA-Z0-9]" flag))
+    (throw (ex-info "Expected a single tmux flag" {:flag flag})))
+  (usage-flag? (:usage (command-info server command)) flag))
 
 (defn server-running?
   "True when a tmux server is running for `server`."
@@ -162,15 +225,23 @@
   (impl/run server ["start-server" impl/sep "set-option" "-s" "exit-empty" "off"])
   nil)
 
+(defmacro with-temp-server
+  "Bind a new private tmux server for the body, then stop that server and
+  its sessions. Returns the body's value. Use [srv] or [srv opts], where
+  opts may set :tmux and :config (default /dev/null)."
+  [bindings & body]
+  (when-not (and (vector? bindings) (<= 1 (count bindings) 2))
+    (throw (IllegalArgumentException. "Expected [server] or [server opts]")))
+  `(scope/call-with-temp-server ~(get bindings 1 {}) (fn [~(first bindings)] ~@body)))
+
 (defn server-info
-  "The server's pid, start time (epoch seconds), version and socket path.
-  Needs at least one session."
+  "The server's pid, start time (epoch seconds), version and socket path."
   [server]
   (let [fs [[:pid "#{pid}" :int]
             [:start-time "#{start_time}" :int]
             [:version "#{version}" :str]
             [:socket-path "#{socket_path}" :str]]]
-    (impl/parse-line fs (query server nil (impl/format-string fs)))))
+    (query-record server nil fs)))
 
 (defn kill-server!
   "Kill the server. Returns true if one was running.
@@ -198,6 +269,32 @@
   ([server {:keys [target] :as opts}]
    (list-command server :client "list-clients" (target-args target) opts)))
 
+(defn switch-client!
+  "Switch `:client` (default current) to a session or pane, or use :next,
+  :previous or :last. Options: `:keep-zoom?`, `:no-update-env?`, `:table`."
+  ([server target] (switch-client! server target nil))
+  ([server target {:keys [client keep-zoom? no-update-env? table]}]
+   (impl/run server (-> ["switch-client"]
+                        (into (opt "-c" client))
+                        (into (flag "-Z" keep-zoom?))
+                        (into (flag "-E" no-update-env?))
+                        (into (opt "-T" table))
+                        (into (case target
+                                :next ["-n"] :previous ["-p"] :last ["-l"]
+                                (target-args target)))))
+   nil))
+
+(defn refresh-client!
+  "Redraw `:client` (default current). `:status-only?` redraws the status
+  line alone. `:flags` is a tmux client flag string."
+  ([server] (refresh-client! server nil))
+  ([server {:keys [client status-only? flags]}]
+   (impl/run server (-> ["refresh-client"]
+                        (into (target-args client))
+                        (into (flag "-S" status-only?))
+                        (into (opt "-f" flags))))
+   nil))
+
 (defn detach-client!
   "Detach the client `:client`, or all clients on session `:session`."
   [server {:keys [client session all?]}]
@@ -223,7 +320,7 @@
                    (cond-> {:continue true}
                      (:env server) (assoc :env (:env server))
                      (:extra-env server) (assoc :extra-env (:extra-env server)))
-                   (mapv impl/escape-arg argv))))))
+                   (impl/checked-argv (mapv impl/escape-arg argv)))))))
 
 ;;;; Sessions
 
@@ -242,8 +339,8 @@
   ([server {:keys [name window-name cwd width height env group] :as opts}]
    (create-command server "new-session"
                    (-> ["-d"]
-                       (into (opt "-s" name))
-                       (into (opt "-n" window-name))
+                       (into (opt "-s" (impl/format-arg name)))
+                       (into (opt "-n" (impl/format-arg window-name)))
                        (into (start-dir cwd))
                        (into (opt "-x" width))
                        (into (opt "-y" height))
@@ -274,8 +371,17 @@
   ([server opts]
    (list-command server :session "list-sessions" [] opts)))
 
-(defn rename-session! [server target new-name]
-  (impl/run server ["rename-session" "-t" target new-name])
+(defn session
+  "Look up a session by id or name, or return nil if missing. Accepts
+  `:fields` and `:extra` as in `list-sessions`."
+  ([server target] (session server target nil))
+  ([server target opts]
+   (lookup server :session (when (some? target) (str target ":")) opts)))
+
+(defn rename-session!
+  "Rename a session. The name is literal unless wrapped in `fmt`."
+  [server target new-name]
+  (impl/run server ["rename-session" "-t" target "--" (impl/format-arg new-name)])
   nil)
 
 ;;;; Windows
@@ -296,7 +402,7 @@
                        (into (flag "-b" before?))
                        (into (flag "-k" kill?))
                        (into (target-args target))
-                       (into (opt "-n" name))
+                       (into (opt "-n" (impl/format-arg name)))
                        (into (start-dir cwd))
                        (into (impl/env-args env))
                        (into (impl/command-args opts))))))
@@ -317,14 +423,46 @@
                  (-> (flag "-a" all?) (into (target-args target)))
                  opts)))
 
-(defn rename-window! [server target new-name]
-  (impl/run server ["rename-window" "-t" target new-name])
+(defn window
+  "Look up a window by id, index, name or session:window, or return nil
+  if missing. Accepts `:fields` and `:extra` as in `list-windows`."
+  ([server target] (window server target nil))
+  ([server target opts]
+   ;; A bare number would select a pane index in display-message.
+   (let [s (str target)]
+     (lookup server :window
+             (if (or (nil? target) (str/starts-with? s "@") (str/includes? s ":"))
+               target (str ":" s))
+             opts))))
+
+(defn rename-window!
+  "Rename a window. The name is literal unless wrapped in `fmt`."
+  [server target new-name]
+  (impl/run server ["rename-window" "-t" target "--" (impl/format-arg new-name)])
   nil)
 
 (defn select-window!
   "Make window `target` the current window of its session."
   [server target]
   (impl/run server ["select-window" "-t" target])
+  nil)
+
+(defn next-window!
+  "Select the next window in session `target`, wrapping at the end."
+  [server target]
+  (impl/run server ["next-window" "-t" target])
+  nil)
+
+(defn previous-window!
+  "Select the previous window in session `target`."
+  [server target]
+  (impl/run server ["previous-window" "-t" target])
+  nil)
+
+(defn last-window!
+  "Select the most recently visited other window in session `target`."
+  [server target]
+  (impl/run server ["last-window" "-t" target])
   nil)
 
 (defn move-window!
@@ -415,13 +553,19 @@
   `:even-vertical`, `:main-horizontal`, `:main-vertical`, `:tiled`) or a
   layout string from a window's `:layout` field."
   [server target layout]
-  (impl/run server ["select-layout" "-t" target (if (keyword? layout) (name layout) layout)])
+  (impl/run server ["select-layout" "-t" target "--" (if (keyword? layout) (name layout) layout)])
   nil)
 
 (defn next-layout!
   "Move window `target` to the next preset layout."
   [server target]
   (impl/run server ["next-layout" "-t" target])
+  nil)
+
+(defn previous-layout!
+  "Move window `target` to the previous preset layout."
+  [server target]
+  (impl/run server ["previous-layout" "-t" target])
   nil)
 
 ;;;; Panes
@@ -475,28 +619,30 @@
   not exist."
   ([server target] (pane server target nil))
   ([server target opts]
-   ;; tmux expands formats on a gone target to empty strings, so the pane id
-   ;; is always requested and an empty one means the pane does not exist.
-   (let [fs (into [[::id "#{pane_id}" :str]]
-                  (impl/select-fields (fields :pane) (:fields opts) (:extra opts)))]
-     (try
-       (let [m (impl/parse-line fs (query server target (impl/format-string fs)))]
-         (when (::id m) (dissoc m ::id)))
-       (catch clojure.lang.ExceptionInfo e
-         (if (#{:babashka.tmux/no-server :babashka.tmux/error} (:type (ex-data e)))
-           nil
-           (throw e)))))))
+   (lookup server :pane target opts)))
 
 (defn select-pane!
-  "Make pane `target` the active pane of its window."
+  "Make pane `target` active, or select its neighbour in `:direction`
+  (:up, :down, :left or :right). `:keep-zoom?` preserves zoom."
+  ([server target] (select-pane! server target nil))
+  ([server target {:keys [direction keep-zoom?]}]
+   (impl/run server (-> ["select-pane" "-t" target]
+                        (into (flag "-Z" keep-zoom?))
+                        (into (case direction
+                                nil [] :up ["-U"] :down ["-D"] :left ["-L"] :right ["-R"]
+                                (throw (ex-info "Invalid pane direction" {:direction direction}))))))
+   nil))
+
+(defn last-pane!
+  "Select the most recently active other pane in window `target`."
   [server target]
-  (impl/run server ["select-pane" "-t" target])
+  (impl/run server ["last-pane" "-t" target])
   nil)
 
 (defn set-pane-title!
-  "Set the title of pane `target`."
+  "Set the title of pane `target`. The title is literal unless wrapped in `fmt`."
   [server target title]
-  (impl/run server ["select-pane" "-T" title "-t" target])
+  (impl/run server ["select-pane" "-T" (impl/format-arg title) "-t" target])
   nil)
 
 (defn set-pane-input!
@@ -594,7 +740,7 @@
                           (into (flag "-I" input?))
                           (into (flag "-o" toggle?))
                           (into (target-args target))
-                          (into (when command [command]))))
+                          (into (when command ["--" command]))))
      nil)))
 
 (defn clear-history!
@@ -610,7 +756,7 @@
   (let [fs [[:pane-id "#{pane_id}" :str]
             [:server-pid "#{pid}" :int]
             [:server-start-time "#{start_time}" :int]]]
-    (impl/parse-line fs (query server target (impl/format-string fs)))))
+    (query-record server target fs)))
 
 (defn same-pane?
   "True when `identity` (from `pane-identity`) still names a live pane on
@@ -621,6 +767,60 @@
     (catch clojure.lang.ExceptionInfo _ false)))
 
 ;;;; Input and output
+
+(defn bind-key!
+  "Bind a key to a tmux command string or argument vector. Options:
+  `:table` (default prefix, use root for no prefix), `:repeat?`, `:note`."
+  ([server key command] (bind-key! server key command nil))
+  ([server key command {:keys [table repeat? note]}]
+   (when-not (or (string? command) (and (vector? command) (seq command)))
+     (throw (ex-info "Expected a tmux command string or nonempty vector" {:key key})))
+   (impl/run server (-> ["bind-key"]
+                        (into (opt "-T" table))
+                        (into (flag "-r" repeat?))
+                        (into (opt "-N" note))
+                        (conj "--" key)
+                        (into (if (string? command) [command] command))))
+   nil))
+
+(defn unbind-key!
+  "Remove a binding from `:table` (default prefix). `:quiet?` ignores missing keys."
+  ([server key] (unbind-key! server key nil))
+  ([server key {:keys [table quiet?]}]
+   (impl/run server (-> ["unbind-key"] (into (opt "-T" table))
+                        (into (flag "-q" quiet?)) (conj "--" key)))
+   nil))
+
+(defn list-keys
+  "Return tmux's bind-key command lines as a vector of strings, preserving
+  tmux quoting. `:notes?` requests human-readable key descriptions instead."
+  ([server] (list-keys server nil))
+  ([server {:keys [notes?]}]
+   (try
+     (let [out (impl/run server (into ["list-keys"] (flag "-N" notes?)))]
+       (if (empty? out) [] (str/split-lines out)))
+     (catch clojure.lang.ExceptionInfo e
+       (if (impl/no-server? e) [] (throw e))))))
+
+(defn send-prefix!
+  "Send the session's prefix key to a pane. Use `:secondary?` for prefix2."
+  ([server target] (send-prefix! server target nil))
+  ([server target {:keys [secondary?]}]
+   (impl/run server (into ["send-prefix" "-t" target] (flag "-2" secondary?)))
+   nil))
+
+(defn copy-mode!
+  "Enter copy mode on a pane. `:page` may be :up or :down to scroll one
+  page on entry. `:exit-at-bottom?` exits when scrolling back to the bottom.
+  Send copy-mode commands with `send-keys!` and `:copy-mode? true`."
+  ([server target] (copy-mode! server target nil))
+  ([server target {:keys [page exit-at-bottom?]}]
+   (impl/run server (-> ["copy-mode" "-t" target]
+                        (into (flag "-e" exit-at-bottom?))
+                        (into (case page
+                                nil [] :up ["-u"] :down ["-d"]
+                                (throw (ex-info "Invalid page direction" {:page page}))))))
+   nil))
 
 (defn send-keys!
   "Send `keys` (a string or a seq of strings) to pane `target`.
@@ -644,6 +844,7 @@
                         (into (flag "-R" reset?))
                         (into (opt "-N" repeat))
                         (into (target-args target))
+                        (conj "--")
                         (into (if (string? keys) [keys] keys))))
    nil))
 
@@ -657,13 +858,19 @@
   - `:escapes?` include escape sequences for text and background attributes
   - `:join?` join wrapped lines
   - `:alternate?` capture the alternate screen
+  - `:mode?` capture the current mode screen (requires capture-pane -M)
+  - `:quiet?` suppress errors for an absent alternate screen
+  - `:octal?` escape non-printable characters as octal
   - `:trailing-spaces?` keep trailing spaces"
   ([server target] (capture-pane server target nil))
-  ([server target {:keys [start end escapes? join? alternate? trailing-spaces?]}]
+  ([server target {:keys [start end escapes? join? alternate? mode? quiet? octal? trailing-spaces?]}]
    (impl/run server (-> ["capture-pane" "-p"]
                         (into (flag "-e" escapes?))
                         (into (flag "-J" join?))
                         (into (flag "-a" alternate?))
+                        (into (flag "-M" mode?))
+                        (into (flag "-q" quiet?))
+                        (into (flag "-C" octal?))
                         (into (flag "-N" trailing-spaces?))
                         (into (opt "-S" start))
                         (into (opt "-E" end))
@@ -685,7 +892,7 @@
   `:append?`."
   ([server data] (set-buffer! server data nil))
   ([server data {:keys [name append?]}]
-   (impl/run server (-> ["set-buffer"] (into (flag "-a" append?)) (into (opt "-b" name)) (conj data)))
+   (impl/run server (-> ["set-buffer"] (into (flag "-a" append?)) (into (opt "-b" name)) (conj "--" data)))
    nil))
 
 (defn show-buffer
@@ -698,7 +905,10 @@
   "Write buffer `:name` (or the most recent) to `path`. `:append?` appends."
   ([server path] (save-buffer! server path nil))
   ([server path {:keys [name append?]}]
-   (impl/run server (-> ["save-buffer"] (into (flag "-a" append?)) (into (opt "-b" name)) (conj (str path))))
+   (impl/run server (-> ["save-buffer"]
+                        (into (flag "-a" append?))
+                        (into (opt "-b" name))
+                        (conj "--" (impl/format-arg path))))
    nil))
 
 (defn list-buffers
@@ -769,7 +979,7 @@
                         (into (if only-if-unset? ["-o" "-q"] []))
                         (into (flag "-F" format?))
                         (into (target-args target))
-                        (into [(name option) (str value)])))
+                        (conj "--" (name option) (str value))))
    nil))
 
 (defn unset-option!
@@ -779,7 +989,7 @@
    (impl/run server (-> ["set-option" "-u"]
                         (into (scope-args scope))
                         (into (target-args target))
-                        (conj (name option))))
+                        (conj "--" (name option))))
    nil))
 
 (defn show-options
@@ -802,7 +1012,7 @@
                                   (into (scope-args scope))
                                   (into (flag "-A" inherited?))
                                   (into (target-args target))
-                                  (conj (name option))))]
+                                  (conj "--" (name option))))]
      (when-not (= "" out)
        (str/trim-newline out)))))
 
@@ -818,7 +1028,7 @@
                         (into (flag "-g" global?))
                         (into (flag "-h" hidden?))
                         (into (target-args target))
-                        (into [(name var) (str value)])))
+                        (conj "--" (name var) (str value))))
    nil))
 
 (defn unset-environment!
@@ -831,7 +1041,7 @@
                         (into (if remove? ["-r"] ["-u"]))
                         (into (flag "-g" global?))
                         (into (target-args target))
-                        (conj (name var))))
+                        (conj "--" (name var))))
    nil))
 
 (defn show-environment
@@ -871,7 +1081,7 @@
                         (into (hook-scope-args scope))
                         (into (flag "-a" append?))
                         (into (target-args target))
-                        (into [(name hook) command])))
+                        (conj "--" (name hook) command)))
    nil))
 
 (defn unset-hook!
@@ -881,7 +1091,7 @@
    (impl/run server (-> ["set-hook" "-u"]
                         (into (hook-scope-args scope))
                         (into (target-args target))
-                        (conj (name hook))))
+                        (conj "--" (name hook))))
    nil))
 
 (defn run-hook!
@@ -891,7 +1101,7 @@
    (impl/run server (-> ["set-hook" "-R"]
                         (into (hook-scope-args scope))
                         (into (target-args target))
-                        (conj (name hook))))
+                        (conj "--" (name hook))))
    nil))
 
 (defn show-hooks
@@ -906,17 +1116,53 @@
                                (into (hook-scope-args scope))
                                (into (target-args target))))))))
 
+;;;; Configuration files
+
+(defn- source-args [{:keys [target parse-only? verbose? quiet? format?]}]
+  (-> ["source-file"]
+      (into (target-args target))
+      (into (flag "-n" parse-only?))
+      (into (flag "-v" verbose?))
+      (into (flag "-q" quiet?))
+      (into (flag "-F" format?))
+      (conj "--")))
+
+(defn source-file!
+  "Load a tmux config path or vector of paths. tmux expands globs.
+  Options: `:target`, `:parse-only?`, `:verbose?`, `:quiet?` (missing files),
+  `:format?` (expand path formats). Returns stdout."
+  ([server path] (source-file! server path nil))
+  ([server path opts]
+   (let [paths (if (sequential? path) path [path])]
+     (when (or (empty? paths) (some #(or (str/blank? (str %)) (= "-" (str %))) paths))
+       (throw (ex-info "Expected file paths; use source-string! for stdin" {})))
+     (impl/run server (into (source-args opts) paths)))))
+
+(defn source-string!
+  "Read trusted tmux configuration over stdin. Options: `:target`,
+  `:parse-only?`, `:verbose?`. Returns stdout."
+  ([server config] (source-string! server config nil))
+  ([server config opts]
+   (when-not (string? config)
+     (throw (ex-info "Expected a tmux configuration string" {})))
+   (impl/run server (conj (source-args opts) "-") {:in config})))
+
 ;;;; Channels
 
 (defn wait-for!
   "tmux channels. With no options, block until `channel` is signalled.
   `:signal?` wakes the waiters; `:lock?` blocks until the channel's lock is
-  free and takes it; `:unlock?` releases it."
+  free and takes it; `:unlock?` releases it.
+  A dedicated client handles the wait, so the same control connection
+  remains usable. `:timeout-ms` limits the wait."
   ([server channel] (wait-for! server channel nil))
-  ([server channel {:keys [signal? lock? unlock?]}]
+  ([server channel {:keys [signal? lock? unlock?] :as opts}]
+   (when (> (count (filter identity [signal? lock? unlock?])) 1)
+     (throw (ex-info "Choose only one channel operation" {:channel channel})))
    (impl/run server (-> ["wait-for"]
                         (into (flag "-S" signal?))
                         (into (flag "-L" lock?))
                         (into (flag "-U" unlock?))
-                        (conj channel)))
+                        (conj "--" channel))
+             (select-keys opts [:timeout-ms]))
    nil))
