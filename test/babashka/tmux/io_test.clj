@@ -1,6 +1,7 @@
 (ns babashka.tmux.io-test
   (:require [babashka.fs :as fs]
             [babashka.tmux :as t]
+            [babashka.tmux.impl :as impl]
             [babashka.tmux.io :as io]
             [babashka.tmux.test-util :as u :refer [*server*]]
             [clojure.string :as str]
@@ -67,7 +68,7 @@
     (is (= "DONE" (get-in state [:matches :done])))))
 
 (deftest utf8-boundary-test
-  (let [f #'io/complete-utf8-length
+  (let [f impl/complete-utf8-length
         bs (.getBytes "aü€😀" "UTF-8")]
     (is (= 10 (count bs)))
     (doseq [[n expected] [[1 1] [2 1] [3 3] [4 3] [5 3] [6 6] [7 6] [8 6] [9 6] [10 10]]]

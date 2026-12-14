@@ -104,6 +104,9 @@ argument through `sh -c`.
 
 New windows and panes do not take focus unless `:select? true`.
 
+tmux 3.8 formats a window's `:layout` as JSON for some clients and in the
+classic `c08a,100x30,...` form for others. `select-layout!` accepts both.
+
 List functions take `:fields` (a subset of the keys in `tmux/fields`),
 `:extra` (your own formats) and `:filter` (a tmux filter format):
 
@@ -245,13 +248,52 @@ Both throw `ex-info` with `:type :babashka.tmux.io/timeout`.
 Handlers for specific programs, such as agent TUIs, belong in separate
 libraries built on these interfaces.
 
+## Control mode
+
+`babashka.tmux.control` is a tmux control mode client (`tmux -C`): one
+persistent connection, attached to a session, that runs commands and reports
+notifications as they happen.
+
+```clojure
+(require '[babashka.tmux.control :as control])
+
+(def conn (control/connect srv {:session "$0"}))
+
+(control/command! conn ["display-message" "-p" "#{session_name}"])
+;;=> "work\n"
+
+;; run the babashka.tmux API over the connection
+(def srv* (control/server conn))
+(tmux/list-panes srv* {:all? true})
+
+(control/add-listener! conn :log prn)
+;; {:type :output, :pane "%0", :text "hello\r\n"}
+;; {:type :window-add, :args ["@3"], :line "%window-add @3"}
+
+(control/close! conn)
+```
+
+- A command over the connection takes well under a millisecond. Running
+  `tmux` as a subprocess takes a few milliseconds per call (100 queries:
+  about 4 ms against about 400 ms in the tests on macOS).
+- The client attaches with `ignore-size`, so it never resizes windows.
+- With `(control/server conn)`, calls that need stdin (`load-buffer!`), have
+  an argument containing LF, CR or NUL, or are `kill-server!` or
+  `show-buffer` run as a subprocess. Everything else uses the connection.
+- `%output` only reaches clients attached to the pane's session, so use one
+  connection per session.
+- `output-source` is a `babashka.tmux.io` source that streams `:output` for
+  a pane without polling.
+- When the connection ends, pending commands fail, listeners get `{:type
+  :exit}`, and `open?` returns false.
+
 ## Errors
 
 A failed command throws `ex-info`:
 
 ```clojure
 {:type :babashka.tmux/error   ; or :babashka.tmux/no-server
- :cmd ["tmux" "-L" "demo" "-f" "/dev/null" "capture-pane" "-p" "-t" "%9"]
+ :cmd ["tmux" "-u" "-L" "demo" "-f" "/dev/null" "capture-pane" "-p" "-t" "%9"]
  :exit 1
  :out ""
  :err "can't find pane: %9\n"}
@@ -265,7 +307,11 @@ A failed command throws `ex-info`:
 These are handled for every call:
 
 - tmux reads an argument ending in `;` as a command separator. Such
-  arguments get a backslash before the final `;`, which tmux removes.
+  arguments get a backslash before the final `;`, which tmux removes. A
+  value that is only `;` is data, except in `tmux!` and
+  `control/command!`, where a `";"` argument separates commands.
+- tmux is run with `-u`. Without it, when the environment names no UTF-8
+  locale, tmux replaces non-ASCII characters and tabs in its output with `_`.
 - tmux expands formats in start directories, so `#` in `:cwd` is doubled.
 - A one-item `:cmd` is shell-quoted (see above).
 - `load-buffer!` passes text on stdin.

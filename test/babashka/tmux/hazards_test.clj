@@ -15,6 +15,9 @@
     (testing "an option value"
       (t/set-option! *server* "@v" "a;" {:scope :global})
       (is (= "a;" (t/show-option *server* "@v" {:scope :global}))))
+    (testing "a value that is only ; is data, not a separator"
+      (t/set-option! *server* "@v" ";" {:scope :global})
+      (is (= ";" (t/show-option *server* "@v" {:scope :global}))))
     (testing "an option value ending in backslash and ;"
       (doseq [n (range 1 4)]
         (let [v (str "a" (apply str (repeat n "\\")) ";")]
@@ -62,3 +65,12 @@
   (testing "test servers run on their own socket with an empty config"
     (u/session!)
     (is (re-find #"bbtmux-test-" (:socket-path (t/server-info *server*))))))
+
+(deftest utf8-output-test
+  (testing "non-ASCII and tabs survive format and option output without a UTF-8 locale"
+    (let [{:keys [pane-id]} (u/session!)
+          v "ünïcødé €\ttab"]
+      (t/set-option! *server* "@u" v {:scope :global})
+      (is (= v (t/show-option *server* "@u" {:scope :global})))
+      (is (= v (get (t/show-options *server* {:scope :global}) "@u")))
+      (is (= v (t/query *server* pane-id "#{@u}"))))))

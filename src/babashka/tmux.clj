@@ -33,12 +33,13 @@
 
   `args` are strings. An argument that is exactly `\";\"` separates
   commands; other arguments ending in `;` are escaped so tmux keeps the `;`.
+  With `:escape? false` the arguments are passed to tmux unchanged.
 
   If the first of `args` is a map, it holds options: `:in` (a string passed on
   stdin) and `:escape?` (default true)."
   [server & args]
   (let [[opts args] (if (map? (first args)) [(first args) (rest args)] [nil args])]
-    (impl/run server args opts)))
+    (impl/run server (if (false? (:escape? opts)) (vec args) (impl/separators args)) opts)))
 
 (defn exact
   "A target that matches the session, window or client named `name` exactly,
@@ -158,7 +159,7 @@
   "Start the server if it is not running. tmux exits a server with no
   sessions unless the `exit-empty` option is off, so this sets it off."
   [server]
-  (impl/run server ["start-server" ";" "set-option" "-s" "exit-empty" "off"])
+  (impl/run server ["start-server" impl/sep "set-option" "-s" "exit-empty" "off"])
   nil)
 
 (defn server-info

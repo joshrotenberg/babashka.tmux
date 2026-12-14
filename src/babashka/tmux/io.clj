@@ -89,23 +89,6 @@
               (gone))
             (gone))))))))
 
-(defn- complete-utf8-length
-  "The length of the longest prefix of `bs` (up to `n` bytes) that does not
-  end inside a UTF-8 sequence."
-  [^bytes bs n]
-  (loop [i (dec n) back 0]
-    (if (or (< i 0) (> back 3))
-      n
-      (let [b (bit-and (aget bs i) 0xff)]
-        (cond
-          (< b 0x80) n
-          (= 0x80 (bit-and b 0xc0)) (recur (dec i) (inc back))
-          :else (let [len (cond (= 0xc0 (bit-and b 0xe0)) 2
-                                (= 0xe0 (bit-and b 0xf0)) 3
-                                (= 0xf0 (bit-and b 0xf8)) 4
-                                :else 1)]
-                  (if (>= (- n i) len) n i)))))))
-
 (defn pipe-source
   "Raw output of the pane's program through `pipe-pane`, written to a
   temporary file and read on an interval. Emits `:output`. Stopping the
@@ -132,7 +115,7 @@
                               (System/arraycopy old 0 buf 0 (alength old))
                               (.readFully raf buf (alength old) n)
                               (let [total (alength buf)
-                                    k (complete-utf8-length buf total)]
+                                    k (impl/complete-utf8-length buf total)]
                                 (vreset! pending (java.util.Arrays/copyOfRange buf (int k) (int total)))
                                 (when (pos? k)
                                   (emit! {:type :output :text (String. buf 0 (int k) "UTF-8")}))))))))]

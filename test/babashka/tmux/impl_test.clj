@@ -40,8 +40,8 @@
   (is (thrown? clojure.lang.ExceptionInfo (impl/server-args {:socket-name "x" :socket-path "/y"}))))
 
 (deftest base-argv-test
-  (is (= ["tmux"] (impl/base-argv {})))
-  (is (= ["/opt/tmux" "-L" "x" "-f" "/dev/null"] (impl/base-argv {:tmux "/opt/tmux" :socket-name "x"}))))
+  (is (= ["tmux" "-u"] (impl/base-argv {})))
+  (is (= ["/opt/tmux" "-u" "-L" "x" "-f" "/dev/null"] (impl/base-argv {:tmux "/opt/tmux" :socket-name "x"}))))
 
 (deftest no-server-error-test
   (is (impl/no-server-error? "no server running on /tmp/tmux-501/x\n"))
@@ -85,6 +85,10 @@
                                   "@empty ''\n"
                                   "status-format[0] \"x y\"\n"
                                   "unset\n")))))
+
+(deftest unquote-value-test
+  (is (= "a\tb\nc\rd\u0001e\u001bf\\g\"h$i#j ü~k"
+         (impl/unquote-value "\"a\\tb\\nc\\rd\\001e\\033f\\\\g\\\"h\\$i#j ü~k\""))))
 
 (deftest parse-environment-test
   (is (= {"A" "1" "B" "x=y" "GONE" nil}
