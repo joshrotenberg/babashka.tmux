@@ -33,3 +33,11 @@
   ([] (session! {}))
   ([opts]
    (t/new-session! *server* (merge {:cmd ["cat"] :width 80 :height 24} opts))))
+
+(defn attach-terminal! [outer srv session]
+  ;; The outer pane is a real pseudo-terminal, independent of the test
+  ;; runner's stdin. Explicitly target the inner server's private socket.
+  (:pane-id (t/new-session! outer
+                            {:cmd ["env" "TMUX=" "TMUX_PANE=" "TERM=xterm-256color"
+                                   "tmux" "-u" "-S" (:socket-path srv) "-f" "/dev/null"
+                                   "attach-session" "-t" session]})))

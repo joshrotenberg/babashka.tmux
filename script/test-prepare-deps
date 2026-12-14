@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Exercise the real retry loop without network access or real delays.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+bb() {
+  echo "bb $*"
+  attempts=$((attempts + 1))
+  if (( attempts <= failures )); then
+    return 42
+  fi
+}
+sleep() { echo "sleep $1"; }
+
+check() {
+  local runtime=$1 failures=$2 expected_status=$3 expected_calls=$4
+  local attempts=0 status=0 calls
+  calls=$(source ./prepare-test-deps "$runtime" 2>/dev/null) || status=$?
+  if [[ "$status" != "$expected_status" || "$calls" != "$expected_calls" ]]; then
+    echo "Unexpected preparation for $runtime (exit $status)" >&2
+    echo "$calls" >&2
+    exit 1
+  fi
+}
+
+check babashka 0 0 'bb prepare-test'
+check jvm 1 0 'bb clojure -P -M:test
+sleep 5
+bb clojure -P -M:test'
+check babashka 3 42 'bb prepare-test
+sleep 5
+bb prepare-test
+sleep 15
+bb prepare-test'
+check test 0 2 ''

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Only retry dependency preparation. The test commands run separately.
+set -euo pipefail
+case "${1:-}" in
+  babashka) set -- bb prepare-test ;;
+  jvm) set -- bb clojure -P -M:test ;;
+  *) echo "usage: prepare-test-deps babashka|jvm" >&2; exit 2 ;;
+esac
+
+for delay in 0 5 15; do
+  if (( delay )); then
+    echo "Dependency preparation failed. Retrying in ${delay}s." >&2
+    sleep "$delay"
+  fi
+  if "$@"; then
+    exit 0
+  else
+    status=$?
+  fi
+done
+exit "$status"
