@@ -26,6 +26,11 @@ check() {
 prefetch='bb clojure -Sdeps {:mvn/repos {"central" {:url "https://repo.maven.apache.org/maven2/"}}} -P -M:test'
 check babashka 0 0 'bb prepare-test'
 check jvm 0 0 'bb clojure -P -M:test'
+check build 0 0 'bb clojure -P -T:build jar'
+check build 1 0 'bb clojure -P -T:build jar
+sleep 5
+bb clojure -Sdeps {:mvn/repos {"central" {:url "https://repo.maven.apache.org/maven2/"}}} -P -T:build jar
+bb clojure -P -T:build jar'
 check babashka 1 0 "bb prepare-test
 sleep 5
 $prefetch

@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Only retry dependency preparation. The test commands run separately.
 set -euo pipefail
+prefetch=(-P -M:test)
 case "${1:-}" in
   babashka) set -- bb prepare-test ;;
-  jvm) set -- bb clojure -P -M:test ;;
-  *) echo "usage: prepare-test-deps babashka|jvm" >&2; exit 2 ;;
+  jvm) set -- bb clojure "${prefetch[@]}" ;;
+  build)
+    prefetch=(-P -T:build jar)
+    set -- bb clojure "${prefetch[@]}" ;;
+  *) echo "usage: prepare-test-deps babashka|jvm|build" >&2; exit 2 ;;
 esac
 
 if "$@"; then
@@ -16,7 +20,7 @@ fi
 echo "Dependency preparation failed. Trying repo.maven.apache.org in 5s." >&2
 sleep 5
 central='{:mvn/repos {"central" {:url "https://repo.maven.apache.org/maven2/"}}}'
-if bb clojure -Sdeps "$central" -P -M:test && "$@"; then
+if bb clojure -Sdeps "$central" "${prefetch[@]}" && "$@"; then
   exit 0
 fi
 

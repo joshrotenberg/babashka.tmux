@@ -29,8 +29,8 @@ jobs:
     env:
       BB_VERSION: '1.13.231'
     steps:
-      - uses: actions/checkout@v4
-      - uses: DeLaGuardo/setup-clojure@13.4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
         with:
           bb: ${{ env.BB_VERSION }}
 
@@ -48,19 +48,22 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install tmux
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         if: matrix.runtime == 'jvm'
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Cache Clojure dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.m2/repository
             ~/.gitlibs
           key: deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.runtime }}-${{ env.BB_VERSION }}-${{ hashFiles('bb.edn', 'deps.edn') }}
+          # Reuse unchanged downloads when a task or dependency changes.
+          restore-keys: |
+            deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.runtime }}-${{ env.BB_VERSION }}-
 
       - name: Prepare test dependencies
         run: script/prepare-test-deps "${{ matrix.runtime }}"
@@ -70,21 +73,27 @@ jobs:
         run: |
           java -version
           bb clojure -M -e '(println "Clojure" (clojure-version))'
-          script/test bb clojure -M:test
+          script/test bb jvm-test
 
       - name: Test on Babashka
         if: matrix.runtime == 'babashka'
         run: script/test bb test
 
-      - name: Check downstream namespace compatibility
-        if: matrix.tmux == '3.8'
+      # Both consumers resolve the project's JVM dependencies. Reuse the
+      # prepared JVM classpath cache instead of fetching them a second time.
+      - name: Check downstream namespace compatibility on both runtimes
+        if: matrix.runtime == 'jvm'
         working-directory: test/consumer
         run: |
-          if [ "${{ matrix.runtime }}" = jvm ]; then
-            ../../script/test bb clojure -M smoke.clj
-          else
-            ../../script/test bb --config deps.edn smoke.clj
-          fi
+          ../../script/test bb --config deps.edn smoke.clj
+          ../../script/test bb clojure -M smoke.clj
+
+      - name: Build and test the jar on both runtimes
+        if: matrix.runtime == 'jvm'
+        run: |
+          script/prepare-test-deps build
+          bb jar
+          bb smoke
 
       - name: Repeat timeout and shutdown tests
         if: matrix.runtime == 'babashka' && matrix.tmux == '3.8'
@@ -104,12 +113,13 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check dependency retries
         run: script/test-prepare-deps
-      - uses: DeLaGuardo/setup-clojure@13.4
+      - uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
         with:
+          bb: '1.13.231'
           clj-kondo: '2026.12.07'
       - run: |
           clj-kondo --version
-          clj-kondo --lint src test
+          bb lint
