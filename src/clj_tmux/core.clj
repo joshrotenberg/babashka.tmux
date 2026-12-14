@@ -624,13 +624,17 @@
    nil))
 
 (defn has-session?
-  "True when session `target` exists."
+  "True when session `target` exists. Returns false when tmux reports no
+  running server or no matching session. Other lookup errors propagate."
   [server target]
   (try
     (impl/run server ["has-session" "-t" target])
     true
     (catch clojure.lang.ExceptionInfo e
-      (if (= 1 (:exit (ex-data e))) false (throw e)))))
+      (if (or (impl/no-server? e)
+              (str/starts-with? (str (:err (ex-data e))) "can't find session:"))
+        false
+        (throw e)))))
 
 (defn list-sessions
   "Sessions on the server, or `[]` when no server is running.
