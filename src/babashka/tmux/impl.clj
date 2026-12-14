@@ -207,6 +207,21 @@
   [args]
   (not-any? #(and (string? %) (re-find #"[\n\r\u0000]" %)) args))
 
+(defn quote-arg
+  "Quote `s` for a tmux command line. Single quotes keep `$`, `~`, `#`,
+  `{`, `;` and `\\` literal; an embedded `'` is written as `'\"'\"'`."
+  [s]
+  (str "'" (str/replace (str s) "'" "'\"'\"'") "'"))
+
+(defn command-line
+  "One command (a vector of arguments, the first the command name) as a
+  tmux command line."
+  [[cmd & args]]
+  (when-not (control-safe? (cons (str cmd) (map str args)))
+    (throw (ex-info "Control mode arguments cannot contain LF, CR or NUL" {:args (vec (cons cmd args))})))
+  (str/join " " (cons (if (re-matches #"[a-z][a-z-]*" (str cmd)) cmd (quote-arg cmd))
+                      (map quote-arg args))))
+
 (defn check-timeout! [timeout-ms]
   (when-not (pos-int? timeout-ms)
     (throw (ex-info ":timeout-ms must be a positive integer" {:timeout-ms timeout-ms}))))

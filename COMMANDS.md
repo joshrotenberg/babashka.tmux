@@ -1,7 +1,7 @@
 # tmux command coverage
 
 The 3.5a, 3.7c and 3.8 releases advertise 90, 91 and 92 commands respectively.
-Of the 92 distinct command names, 69 have dedicated entry points here.
+Of the 92 distinct command names, 70 have dedicated entry points here.
 Use [tmux! or batch!](README.md#formats-channels-and-raw-commands) for
 commands marked **raw** and for flags outside a wrapper's scope.
 
@@ -30,6 +30,9 @@ function docstring for the Clojure options.
 - The capability predicates describe what tmux advertises. For example,
   3.5a accepts `split-window -p 40` but omits `-p` from its help. Use
   `(tmux/split-window! srv pane {:size "40%"})` for the portable `-l` form.
+- [Interactive menus](README.md#interactive-menus) run in a separate
+  process. On 3.5a and 3.7c the display command waits for dismissal.
+  On 3.8 it returns immediately.
 - [Interactive pane selection](README.md#interactive-pane-selection) checks
   the advertised meaning of `display-panes -t`. On 3.5a and 3.7c the target
   is a client and `-b` returns immediately. On 3.8 the target is a pane,
@@ -61,7 +64,7 @@ function docstring for the Clojure options.
 | `customize-mode` | raw | — |
 | `delete-buffer` | `delete-buffer!` | `b` |
 | `detach-client` | `detach-client!` | `ast` |
-| `display-menu` | raw | — |
+| `display-menu` | `display-menu!` | `ctT` |
 | `display-message` | `display-message!`, `query`, `session`, `window`, `pane`, `server-info`, `pane-identity`, `same-pane?` | `cCdlNpt` |
 | `display-panes` | `display-panes!` | `bdt` |
 | `display-popup` | raw | — |
@@ -140,9 +143,9 @@ function docstring for the Clojure options.
 
 ## Priorities for further wrappers
 
-1. **Prompts, menus and popups.** Test on an attached terminal using a
+1. **Prompts and popups.** Test on an attached terminal using a
    private pseudo-terminal. Cover cancellation, client loss and quoting of
-   command templates. A control connection alone cannot show a user a menu.
+   command templates. A control connection alone cannot show a user a popup.
 2. **New pane types.** Check the advertised options and test creation,
    position, focus, movement and cleanup before exposing each feature.
 3. **Shell and conditional commands.** Keep these raw until the API can

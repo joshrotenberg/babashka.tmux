@@ -29,16 +29,13 @@
   "Quote `s` for a tmux command line. Single quotes keep `$`, `~`, `#`,
   `{`, `;` and `\\` literal; an embedded `'` is written as `'\"'\"'`."
   [s]
-  (str "'" (str/replace (str s) "'" "'\"'\"'") "'"))
+  (impl/quote-arg s))
 
 (defn command-line
   "One command (a vector of arguments, the first the command name) as a
   control mode command line."
-  [[cmd & args]]
-  (when-not (impl/control-safe? (cons (str cmd) (map str args)))
-    (throw (ex-info "Control mode arguments cannot contain LF, CR or NUL" {:args (vec (cons cmd args))})))
-  (str/join " " (cons (if (re-matches #"[a-z][a-z-]*" (str cmd)) cmd (quote-arg cmd))
-                      (map quote-arg args))))
+  [argv]
+  (impl/command-line argv))
 
 (defn split-commands
   "Split `args` at `babashka.tmux.impl/sep` into a vector of commands."

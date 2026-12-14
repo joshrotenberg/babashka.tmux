@@ -25,6 +25,7 @@
             [babashka.tmux.impl :as impl :refer [flag opt target-args]]
             [babashka.tmux.impl.batch :as batch]
             [babashka.tmux.impl.lifecycle :as lifecycle]
+            [babashka.tmux.impl.menu :as menu]
             [babashka.tmux.impl.scope :as scope]
             [babashka.tmux.impl.snapshot :as snapshot]
             [clojure.string :as str]))
@@ -158,8 +159,8 @@
 
 (defn fmt
   "Request tmux format expansion for a session or window name on creation
-  or rename, a pane title, a start directory, a save-buffer! path or a
-  display-message! message.
+  or rename, a pane title, a start directory, a save-buffer! path,
+  a display-message! message, or a menu title or label.
   Use only trusted expressions. A tmux format can run shell commands."
   [expression]
   (when-not (string? expression)
@@ -343,6 +344,37 @@
                    (conj "--" text)))
      nil)))
 
+(defn- interactive-terminal [server client]
+  (let [{:keys [tty readonly? control-mode] :as dest} (attached-client server client)]
+    (when (or (= "1" control-mode) (str/blank? tty))
+      (throw (ex-info "Expected a terminal client" {:type ::invalid-target :client client})))
+    (when readonly?
+      (throw (ex-info "Client is read-only" {:type ::read-only-client :client client})))
+    (check-sender! server)
+    dest))
+
+(defn display-menu!
+  "Show a menu on an attached writable terminal by exact client name.
+  Each item is :separator or a map with :label, optional :key and a
+  :command vector of strings for one trusted tmux command. Labels and
+  optional :title are literal strings unless wrapped in fmt.
+
+  Returns a future for the display command. Check the selected action
+  separately.
+  Dereferencing yields nil on success or throws on failure. tmux 3.5a
+  and 3.7c wait for dismissal, 3.8 returns immediately. A separate
+  process keeps the control connection available while the menu is up."
+  ([server client items] (display-menu! server client items nil))
+  ([server client items {:keys [title]}]
+   (let [args (menu/arguments items title)
+         {:keys [pane-id]} (interactive-terminal server client)]
+     (when (str/blank? pane-id)
+       (throw (ex-info "Client has no active pane" {:type ::invalid-target :client client})))
+     (require-flags! server "display-menu" (cond-> ["-c" "-t"] (some? title) (conj "-T")))
+     (future
+       (impl/run (dissoc server :control) (into ["display-menu" "-c" client "-t" pane-id] args))
+       nil))))
+
 (defn display-panes!
   "Start the interactive pane picker for an attached terminal named by
   :name from list-clients. Optional :duration-ms is a positive integer.
@@ -356,18 +388,12 @@
    (when (and (some? duration-ms)
               (not (and (integer? duration-ms) (<= 1 duration-ms Integer/MAX_VALUE))))
      (throw (ex-info "Expected a positive duration in milliseconds" {:type ::invalid-argument})))
-   (let [{:keys [tty readonly? control-mode pane-id]} (attached-client server client)
+   (let [{:keys [pane-id]} (interactive-terminal server client)
          usage (:usage (command-info server "display-panes"))
          ;; The meaning of -t changed in tmux 3.8. Never guess from the
          ;; flag alone or fall back to the caller's current pane.
          overlay? (str/includes? (or usage "") "[-t target-client]")
          pane? (str/includes? (or usage "") "[-t target-pane]")]
-     (when (or (= "1" control-mode) (str/blank? tty))
-       (throw (ex-info "Pane selection requires a terminal client"
-                       {:type ::invalid-target :client client})))
-     (when readonly?
-       (throw (ex-info "Client is read-only" {:type ::read-only-client :client client})))
-     (check-sender! server)
      (when-not (and (not= overlay? pane?)
                     (or (not overlay?) (usage-flag? usage "-b"))
                     (or (nil? duration-ms) (usage-flag? usage "-d")))

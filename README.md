@@ -472,6 +472,37 @@ The driver checks the target type advertised by `list-commands`.
 A missing client raises `:babashka.tmux/client-not-found`. The terminal
 can detach or change focus between the lookup and the command.
 
+### Interactive menus
+
+`display-menu!` takes the exact `:name` of an attached, writable terminal
+from `list-clients`. The caller can use a control connection. This example
+offers two actions in the terminal's current window.
+
+```clojure
+(def menu
+  (tmux/display-menu! srv client
+    [{:label "Next pane" :key "n" :command ["select-pane" "-t" ":.+"]}
+     :separator
+     {:label "Toggle zoom" :key "z" :command ["resize-pane" "-Z"]}]
+    {:title (tmux/fmt "Window #{window_name}")}))
+```
+
+Each item has a label, an optional shortcut key and one trusted tmux
+command as a vector of single-line strings. Use `:separator` between groups.
+The title and labels are literal by default, including hashes and leading
+dashes. Use `tmux/fmt` for trusted display formats. The driver quotes
+each command argument and protects it from the menu's format expansion.
+The selected command still applies its own rules for shell text, targets
+and formats. Keep untrusted text out of executable arguments.
+
+The call validates the destination and items, then returns a future for
+the display command. Dereference it to check for process errors. On
+tmux 3.5a and 3.7c it resolves to `nil` after dismissal. On 3.8 it can
+resolve to `nil` while the menu is still visible. To confirm a selection,
+check the effect of the command. Escape dismisses the menu without
+running an item. A client can detach after validation, and the terminal
+may lack space to show the menu.
+
 ### Client messages and history
 
 `display-message!` takes an exact client name from `list-clients`. For a
@@ -666,6 +697,7 @@ The following behavior was checked with tmux 3.5a, 3.7c and 3.8.
 | Session and window names on creation and rename, including the first window | Expands formats | Literal by default, accepts `fmt` |
 | Pane title, `:cwd` on creation and respawn, `save-buffer!` path | Expands formats | Literal by default, accepts `fmt` |
 | `display-message!` text | Expands formats and time without `-l` | Uses `-l` unless passed `fmt` |
+| `display-menu!` title and labels | Expands formats and renders styles | Literal by default, accepts `fmt` |
 | `break-pane!` name and paste buffer names | No expansion | Plain strings |
 | `source-file!` paths | Expands formats with `-F` | Use `:format? true` to opt in. Glob patterns still apply. |
 
@@ -856,6 +888,8 @@ notifications as they happen.
   the recipient's binding context.
 - [Messages to control clients](#client-messages-and-history) use a
   subprocess so the message arrives outside the command reply.
+- [Interactive menus](#interactive-menus) use a separate process so the
+  connection remains available while tmux waits for the user.
 - `source-file` and its alias `source` use a separate client, including in
   `control/command!`. Commands inside a config file generate extra replies
   that could otherwise be mistaken for responses to later calls. Pass an
