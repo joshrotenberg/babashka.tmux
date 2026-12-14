@@ -387,6 +387,53 @@ Also: `kill-session!`, `rename-session!`, `kill-window!`, `rename-window!`,
 `join-pane!`, `move-pane!`, `break-pane!`, `resize-pane!`, `respawn-pane!`,
 `pipe-pane!`, `clear-history!`.
 
+### Floating panes
+
+`new-pane!` creates a pane above the tiled layout in the target pane's
+window. It has a regular pane ID and works on a detached server. You
+can send keys, capture output and use `kill-pane!` as with a tiled pane.
+For an overlay on one particular terminal, see [terminal popups](#terminal-popups).
+
+```clojure
+(tmux/with-temp-server [srv]
+  (let [{p :pane-id} (tmux/new-session! srv {:cmd ["cat"] :width 100 :height 40})]
+    (when (tmux/supports-command? srv "new-pane")
+      (let [{q :pane-id} (tmux/new-pane! srv p {:cmd ["cat"] :left 6 :top 4
+                                                :width "30%" :height 12})]
+        (try
+          (when (tmux/supports-flag? srv "move-pane" "-X")
+            (tmux/move-floating-pane! srv q {:left 10}))
+          (tmux/pane srv q {:fields [:floating? :active?]})
+          (finally (tmux/kill-pane! srv q)))))))
+;;=> {:floating? true, :active? false}
+```
+
+On tmux 3.5a the example returns `nil`. Calling `new-pane!` there raises
+`:babashka.tmux/unsupported`. Pane lookups, lists and snapshots report
+`:floating? false` for tiled panes on all three versions. Use `:select? true`
+to focus a new floating pane. The usual `:cwd`, `:env`, `:cmd` and `:shell`
+options apply.
+
+Sizes and offsets follow tmux conventions. Use positive cell counts for
+sizes, nonnegative counts for offsets, or percentage strings relative to
+the window. Omit the offsets for tmux's default placement. With the
+default borders, the example starts at these interior coordinates before
+the optional move.
+
+| tmux | Explicit geometry measures | `:left` | `:top` | `:width` | `:height` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 3.7c | Pane interior | 6 | 4 | 30 | 12 |
+| 3.8 | Pane including border | 7 | 5 | 28 | 10 |
+
+tmux checks whether the requested size fits. For example, `:width "100%"`
+at the top left gives a 98-column interior on 3.8 in this window.
+On 3.7c the same request fails with `size or position too large`.
+
+`move-floating-pane!` changes `:left`, `:top` or both, keeping an omitted
+axis unchanged. Only 3.8 supports these moves. On 3.7c choose the position
+when creating the pane. `move-pane!` uses a different operation that splits
+a destination pane.
+
 ### Pane marks
 
 tmux keeps one marked pane per server. Marking a pane leaves focus alone.

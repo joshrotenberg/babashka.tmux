@@ -1,7 +1,7 @@
 # tmux command coverage
 
 The 3.5a, 3.7c and 3.8 releases advertise 90, 91 and 92 commands respectively.
-Of the 92 distinct command names, 72 have dedicated entry points here.
+Of the 92 distinct command names, 73 have dedicated entry points here.
 Use [tmux! or batch!](README.md#formats-channels-and-raw-commands) for
 commands marked **raw** and for flags outside a wrapper's scope.
 
@@ -44,8 +44,10 @@ function docstring for the Clojure options.
   the advertised meaning of `display-panes -t`. On 3.5a and 3.7c the target
   is a client and `-b` returns immediately. On 3.8 the target is a pane,
   the command returns immediately and the picker is shared with other viewers.
-- `new-pane` has different positioning and styling options across releases.
-  The portable way to split a window is `split-window!`.
+- [Floating panes](README.md#floating-panes) require `new-pane`. tmux 3.7c
+  uses interior geometry. On 3.8 explicit sizes and offsets include the
+  border, and `new-pane -d` works despite its omission from the usage text.
+  Only 3.8 advertises `move-pane -X` and `-Y` for repositioning.
 - Use `:scope :window` with `set-option!` and `show-options` for the usual
   window option operations. The separate window-specific command names are
   raw. For [client key bindings](README.md#client-keys), the wrapper works
@@ -97,9 +99,9 @@ function docstring for the Clojure options.
 | `lock-client` | raw | — |
 | `lock-server` | raw | — |
 | `lock-session` | raw | — |
-| `move-pane` | `move-pane!` | `bdfhlstv` |
+| `move-pane` | `move-pane!`, `move-floating-pane!` | `bdfhlstvXY` |
 | `move-window` | `move-window!`, `renumber-windows!` | `abdkrst` |
-| `new-pane` | raw | — |
+| `new-pane` | `new-pane!` | `cdeFPtxXyY` |
 | `new-session` | `new-session!` | `cdeFnPstxy` |
 | `new-window` | `new-window!` | `abcdeFknPt` |
 | `next-layout` | `next-layout!` | `t` |
@@ -150,9 +152,7 @@ function docstring for the Clojure options.
 
 ## Priorities for further wrappers
 
-1. **New pane types.** Check the advertised options and test creation,
-   position, focus, movement and cleanup before exposing each feature.
-2. **Shell and conditional commands.** Keep these raw until the API can
+1. **Shell and conditional commands.** Keep these raw until the API can
    distinguish trusted shell text, tmux formats, argv and nested tmux
    commands. `if-shell -F` tests a format. Ordinary `if-shell` runs a shell.
    Cover both branches, quoting, asynchronous completion and errors without

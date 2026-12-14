@@ -99,6 +99,7 @@
    :pane [[:id "#{pane_id}" :str]
           [:index "#{pane_index}" :int]
           [:active? "#{pane_active}" :bool]
+          [:floating? "#{pane_floating_flag}" :bool]
           [:marked? "#{pane_marked}" :bool]
           [:width "#{pane_width}" :int]
           [:height "#{pane_height}" :int]
@@ -415,6 +416,12 @@
        (impl/run (dissoc server :control) (into ["display-menu" "-c" client "-t" pane-id] args))
        nil))))
 
+(defn- check-size! [width height]
+  (doseq [size [width height] :when (some? size)]
+    (when-not (or (pos-int? size) (and (string? size) (re-matches #"(?:[1-9][0-9]?|100)%" size)))
+      (throw (ex-info "Expected a positive cell count or a percentage from 1% to 100%"
+                      {:type ::invalid-argument})))))
+
 (defn- popup-options [{:keys [cmd shell width height title cwd env close-on]
                        :or {close-on :manual} :as opts}]
   (when-not (and (map? opts)
@@ -431,10 +438,7 @@
                                   (keys env)))))
     (throw (ex-info "Expected popup options with optional :cmd or :shell and an :env map"
                     {:type ::invalid-argument})))
-  (doseq [size [width height] :when (some? size)]
-    (when-not (or (pos-int? size) (and (string? size) (re-matches #"(?:[1-9][0-9]?|100)%" size)))
-      (throw (ex-info "Expected a positive cell count or a percentage from 1% to 100%"
-                      {:type ::invalid-argument}))))
+  (check-size! width height)
   (let [flags (case close-on
                 :manual []
                 :exit ["-E"]
@@ -858,6 +862,55 @@
                        (into (impl/env-args env))
                        (into (target-args target))
                        (into (impl/command-args opts))))))
+
+(defn- floating-position [target {:keys [left top]}]
+  (when-not (and (string? target) (not (str/blank? target)))
+    (throw (ex-info "Expected a pane target" {:type ::invalid-target})))
+  ;; tmux expands formats in geometry arguments. Only accept numbers.
+  (doseq [offset [left top] :when (some? offset)]
+    (when-not (or (nat-int? offset)
+                  (and (string? offset) (re-matches #"(?:[0-9]|[1-9][0-9]|100)%" offset)))
+      (throw (ex-info "Expected a nonnegative offset or a percentage from 0% to 100%"
+                      {:type ::invalid-argument}))))
+  (into (opt "-X" left) (opt "-Y" top)))
+
+(defn new-pane!
+  "Create a floating pane in the window containing target. Returns
+  {:session-id :window-id :pane-id}. Requires new-pane (tmux 3.7c, 3.8).
+  Options: :cmd or :shell, :cwd, :env, :select? (default false),
+  :left, :top, :width and :height in cells or percentages of the window.
+  Uses tmux geometry conventions. 3.8 includes borders in explicit sizes
+  and positions, 3.7c uses the pane interior."
+  ([server target] (new-pane! server target nil))
+  ([server target {:keys [width height select? env cwd] :as opts}]
+   (check-size! width height)
+   (let [geometry (-> (floating-position target opts)
+                      (into (opt "-x" width))
+                      (into (opt "-y" height)))
+         args (-> ["-t" target]
+                  (into geometry)
+                  (into (flag "-d" (not select?)))
+                  (into (start-dir cwd))
+                  (into (impl/env-args env))
+                  (into (impl/command-args opts)))]
+     ;; tmux 3.8 accepts -d but omits it from new-pane's usage.
+     (require-flags! server "new-pane"
+                     (cond-> (into ["-t" "-P" "-F"] (take-nth 2 geometry))
+                       (some? cwd) (conj "-c")
+                       (seq env) (conj "-e")))
+     (create-command server "new-pane" args))))
+
+(defn move-floating-pane!
+  "Reposition a floating pane in its window. Supply :left, :top or both
+  in cells or percentages. Requires move-pane -X or -Y (tmux 3.8)."
+  [server target opts]
+  (let [position (floating-position target opts)]
+    ;; Without a coordinate, move-pane moves a source into a split.
+    (when (empty? position)
+      (throw (ex-info "Expected :left or :top" {:type ::invalid-argument})))
+    (require-flags! server "move-pane" (into ["-t"] (take-nth 2 position)))
+    (impl/run server (into ["move-pane" "-t" target] position))
+    nil))
 
 (defn kill-pane!
   "Kill pane `target`. `:others?` kills every other pane in its window."

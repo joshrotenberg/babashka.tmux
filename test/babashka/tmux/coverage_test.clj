@@ -22,7 +22,7 @@
         public (into (set (map str (keys (ns-publics 'babashka.tmux))))
                      (map #(str "control/" %) (keys (ns-publics 'babashka.tmux.control))))]
     (is (= (count rows) (count commands)) "command names are unique")
-    (is (= 72 (count (filter :functions (vals commands)))))
+    (is (= 73 (count (filter :functions (vals commands)))))
     (is (empty? (remove public (mapcat :functions (vals commands)))))
     (t/with-temp-server [srv]
       (let [{s :session-id} (t/new-session! srv {:cmd ["cat"]})
@@ -40,12 +40,16 @@
             (is (empty? (set/difference actual expected)))))
         ;; Use one real command listing for all the flag checks.
         (with-redefs [t/list-commands (constantly advertised)]
-          (doseq [[command {:keys [functions flags]}] commands :when functions]
+          (doseq [[command {:keys [functions flags]}] commands
+                  :when (and functions (not (and (= command "new-pane") (= version "3.5a"))))]
             (is (contains? actual command) command)
             (doseq [letter flags]
               (let [flag (str "-" letter)
                     absent-on ({["capture-pane" "-M"] #{"3.5a"}
                                 ["display-message" "-C"] #{"3.5a"}
+                                ["new-pane" "-d"] #{"3.8"}
+                                ["move-pane" "-X"] #{"3.5a" "3.7c"}
+                                ["move-pane" "-Y"] #{"3.5a" "3.7c"}
                                 ["display-panes" "-b"] #{"3.8"}} [command flag])
                     supported? (t/supports-flag? srv command flag)]
                 (when (or (nil? absent-on) (#{"3.5a" "3.7c" "3.8"} version))
