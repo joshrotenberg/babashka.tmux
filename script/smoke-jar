@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Run the downstream example outside the checkout, with only the built
+# artifact supplying the driver. JVM dependencies come from its embedded POM.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+jar="clj-tmux-$(cat version.txt).jar"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp "target/$jar" test/consumer/smoke.clj "$work/"
+cd "$work"
+echo "{:deps {io.github.joshrotenberg/clj-tmux {:local/root \"$jar\"}}}" > deps.edn
+bb -cp "$jar" smoke.clj
+bb clojure -M smoke.clj

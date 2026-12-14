@@ -1,5 +1,11 @@
 # clj-tmux
 
+[![CI](https://github.com/joshrotenberg/clj-tmux/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joshrotenberg/clj-tmux/actions/workflows/ci.yml)
+[![tmux](https://img.shields.io/badge/tmux-3.5a%20to%203.8-blue)](https://github.com/tmux/tmux)
+[![Babashka](https://img.shields.io/badge/Babashka-1.13.231-green)](https://babashka.org)
+[![JVM](https://img.shields.io/badge/JVM-21-green)](https://clojure.org)
+[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+
 Drive [tmux](https://github.com/tmux/tmux) from Babashka and JVM Clojure.
 Create sessions, windows and panes, send input, capture output, and
 manage buffers, options, environment and hooks.
@@ -20,6 +26,16 @@ the full commit SHA of the revision you want to use.
         {:git/url "https://github.com/joshrotenberg/clj-tmux"
          :git/sha "<sha>"}}}
 ```
+
+For a [published release](https://clojars.org/io.github.joshrotenberg/clj-tmux),
+use the Maven coordinate below. Until the first release, use the Git
+dependency above. `0.0.0` is an unpublished placeholder.
+
+<!-- x-release-please-start-version -->
+```clojure
+{:deps {io.github.joshrotenberg/clj-tmux {:mvn/version "0.0.0"}}}
+```
+<!-- x-release-please-end -->
 
 Upgrading from `babashka.tmux`? Replace the existing dependency entry.
 The [migration guide](NAMING.md) covers the namespace aliases and the
@@ -1253,9 +1269,16 @@ Run both transports against the tmux on your `PATH`. CI uses Babashka
 
 ```sh
 script/test bb test
-script/test bb clojure -M:test
-clj-kondo --lint src test
+script/test bb jvm-test
+bb lint
+bb jar
+bb smoke
 ```
+
+`bb jar` builds the library and its Maven POM. `bb smoke` runs the
+[downstream example](test/consumer/smoke.clj) from a temporary directory
+on both runtimes with the jar as the only source of clj-tmux. See the
+[release guide](RELEASING.md) and [changelog](CHANGELOG.md).
 
 Tests use random private sockets and an empty tmux config by default.
 `script/test` also isolates the socket directory, stops any remaining test
@@ -1272,9 +1295,9 @@ tmux. The jobs log the versions they run.
 CI caches Maven and Git dependencies by OS, architecture, runtime,
 Babashka version and the contents of `bb.edn` and `deps.edn`. On a cache
 miss, the preparation step downloads the dependencies. If preparation
-fails, CI waits 5 seconds and prefetches the test classpath from Maven
+fails, CI waits 5 seconds and prefetches the requested classpath from Maven
 Central's alternate endpoint (`repo.maven.apache.org`). This fills the
-shared local Maven cache for the pinned test runner, then CI checks the
+shared local Maven cache for the test runner or build tools, then CI checks the
 original runtime again. A final attempt after 15 seconds uses the default
 repository settings. Test failures end the job.
 
@@ -1283,6 +1306,7 @@ To run preparation separately or check the retry logic offline, use
 ```sh
 script/prepare-test-deps babashka
 script/prepare-test-deps jvm
+script/prepare-test-deps build
 script/test-prepare-deps  # simulates success, retries and failure offline
 ```
 

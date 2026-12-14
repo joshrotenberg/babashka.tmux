@@ -11,4 +11,12 @@
         :extra-paths ["test"]
         :task (exec 'cognitect.test-runner.api/test)
         :exec-args {:dirs ["test"]}
-        :org.babashka/cli {:coerce {:nses [:symbol] :vars [:symbol]}}}}}
+        :org.babashka/cli {:coerce {:nses [:symbol] :vars [:symbol]}}}
+  jvm-test {:doc "Run the tests on JVM Clojure."
+            :task (shell "bb clojure -M:test")}
+  lint {:doc "Lint the driver, tests and build."
+        :task (shell "clj-kondo --lint src test build.clj bb.edn deps.edn")}
+  jar {:doc "Build the library jar and POM."
+       :task (shell "bb clojure -T:build jar")}
+  smoke {:doc "Run both consumers against the jar built by bb jar."
+         :task (shell "script/test script/smoke-jar")}}}
