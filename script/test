@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Run the supplied test command with a short, private tmux socket root.
+set -euo pipefail
+if [[ $# -eq 0 ]]; then
+  set -- bb test
+fi
+work=$(mktemp -d /tmp/bbtmux.XXXXXXXX)
+trap 'rm -rf "$work"' EXIT
+export TMUX_TMPDIR="$work"
+unset TMUX TMUX_PANE
+tmux -V
+bb --version
+status=0
+"$@" 2>&1 | tee "$work/output" || status=$?
+
+# An exception on a daemon thread need not affect the runner's exit code.
+if grep -q '^Exception in thread "' "$work/output"; then
+  echo "Uncaught exception in test output" >&2
+  status=1
+fi
+
+# A socket alone can be stale on 3.8. Only a live server accepts kill-server.
+for socket in "$work"/tmux-*/bbtmux-test-*; do
+  if [[ -S "$socket" ]] && tmux -S "$socket" -f /dev/null kill-server 2>/dev/null; then
+    echo "Stopped leaked test server on $socket" >&2
+    status=1
+  fi
+done
+exit "$status"
