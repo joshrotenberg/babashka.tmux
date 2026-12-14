@@ -79,15 +79,14 @@ jobs:
         if: matrix.runtime == 'babashka'
         run: script/test bb test
 
-      - name: Check downstream namespace compatibility
-        if: matrix.tmux == '3.8'
+      # Both consumers resolve the project's JVM dependencies. Reuse the
+      # prepared JVM classpath cache instead of fetching them a second time.
+      - name: Check downstream namespace compatibility on both runtimes
+        if: matrix.runtime == 'jvm'
         working-directory: test/consumer
         run: |
-          if [ "${{ matrix.runtime }}" = jvm ]; then
-            ../../script/test bb clojure -M smoke.clj
-          else
-            ../../script/test bb --config deps.edn smoke.clj
-          fi
+          ../../script/test bb --config deps.edn smoke.clj
+          ../../script/test bb clojure -M smoke.clj
 
       - name: Build and test the jar on both runtimes
         if: matrix.runtime == 'jvm'
