@@ -1,7 +1,7 @@
 # tmux command coverage
 
 The 3.5a, 3.7c and 3.8 releases advertise 90, 91 and 92 commands respectively.
-Of the 92 distinct command names, 73 have dedicated entry points here.
+Of the 92 distinct command names, 74 have dedicated entry points here.
 Use [tmux! or batch!](README.md#formats-channels-and-raw-commands) for
 commands marked **raw** and for flags outside a wrapper's scope.
 
@@ -30,6 +30,10 @@ function docstring for the Clojure options.
 - The capability predicates describe what tmux advertises. For example,
   3.5a accepts `split-window -p 40` but omits `-p` from its help. Use
   `(tmux/split-window! srv pane {:size "40%"})` for the portable `-l` form.
+- [Format conditions](README.md#format-conditions) use `if-shell -F` inside
+  `source-file -t` so both the condition and the selected command use
+  the same pane. Raw `if-shell` and `if` use a separate client to isolate
+  nested command replies on all three releases.
 - [Terminal prompts](README.md#terminal-prompts) ask for one line.
   On 3.5a and 3.7c the native command can keep waiting after the terminal
   detaches. The wrapper checks the client name and PID while waiting.
@@ -74,12 +78,12 @@ function docstring for the Clojure options.
 | `delete-buffer` | `delete-buffer!` | `b` |
 | `detach-client` | `detach-client!` | `ast` |
 | `display-menu` | `display-menu!` | `ctT` |
-| `display-message` | `display-message!`, `command-prompt!`, `query`, `session`, `window`, `pane`, `server-info`, `pane-identity`, `same-pane?` | `cCdlNpt` |
+| `display-message` | `display-message!`, `command-prompt!`, `if-format!`, `query`, `session`, `window`, `pane`, `server-info`, `pane-identity`, `same-pane?` | `cCdlNpt` |
 | `display-panes` | `display-panes!` | `bdt` |
 | `display-popup` | `display-popup!`, `clear-overlay!` | `cCdeEhtTw` |
 | `find-window` | raw | — |
 | `has-session` | `has-session?` | `t` |
-| `if-shell` | raw | — |
+| `if-shell` | `if-format!` | `F` |
 | `join-pane` | `join-pane!` | `bdfhlstv` |
 | `kill-pane` | `kill-pane!` | `at` |
 | `kill-server` | `kill-server!` | — |
@@ -138,7 +142,7 @@ function docstring for the Clojure options.
 | `show-options` | `show-options`, `show-option` | `Agpqstvw` |
 | `show-prompt-history` | raw | — |
 | `show-window-options` | raw | — |
-| `source-file` | `source-file!`, `source-string!`, `command-prompt!` | `Fnqtv` |
+| `source-file` | `source-file!`, `source-string!`, `command-prompt!`, `if-format!` | `Fnqtv` |
 | `split-window` | `split-window!` | `bcdefFhlPtvZ` |
 | `start-server` | `start-server!` | — |
 | `suspend-client` | raw | — |
@@ -152,8 +156,6 @@ function docstring for the Clojure options.
 
 ## Priorities for further wrappers
 
-1. **Shell and conditional commands.** Keep these raw until the API can
-   distinguish trusted shell text, tmux formats, argv and nested tmux
-   commands. `if-shell -F` tests a format. Ordinary `if-shell` runs a shell.
-   Cover both branches, quoting, asynchronous completion and errors without
-   assuming the same argv support on older releases.
+**Shell commands.** Ordinary `if-shell` and `run-shell` remain raw. Check
+how tmux expands trusted shell text, how it handles argv on each version,
+and how foreground and background jobs report completion and errors.

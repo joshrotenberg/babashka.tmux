@@ -793,6 +793,39 @@ Load only trusted tmux configuration. It can run shell commands.
 `source-file!` accepts a path or vector of paths. `source-string!` uses stdin.
 `:parse-only? true` checks syntax without running the commands.
 
+### Format conditions
+
+`if-format!` asks tmux to choose one command in the context of an exact
+pane ID. This example checks the inactive pane and prints its ID.
+
+```clojure
+(tmux/with-temp-server [srv]
+  (let [{p :pane-id} (tmux/new-session! srv {:cmd ["cat"]})
+        {q :pane-id} (tmux/split-window! srv p {:cmd ["cat"]})]
+    (tmux/if-format! srv q (tmux/fmt "#{pane_active}")
+                     ["display-message" "-p" "active #{pane_id}"]
+                     ["display-message" "-p" "inactive #{pane_id}"])))
+;;=> "inactive %1\n"
+```
+
+The condition must be a trusted `tmux/fmt` expression. tmux treats an
+empty expansion or one starting with `0` as false. The text `false` is
+true. This uses `if-shell -F`, which tests the expanded string. A format
+can itself run shell commands.
+
+Each branch is one trusted tmux command vector of single-line strings.
+The driver quotes each argument, including a standalone `";"`. The
+selected command still applies its own format and shell rules. For
+example, add `-l` to `display-message` to print literal hashes. Both
+branches default to the requested pane. An explicit branch target wins.
+
+The call returns the selected command's stdout and throws on tmux errors.
+Omit the last vector to do nothing and return `""` on false. A missing
+pane raises `:babashka.tmux/pane-not-found`. The driver checks the pane
+ID inside tmux because a missing target can otherwise select the active
+pane. A dedicated client runs the conditional, so client-specific formats
+can differ from those on an attached control connection.
+
 ## Literal text and tmux formats
 
 Plain names, titles and paths in the table below keep their literal hashes.
@@ -814,6 +847,7 @@ The following behavior was checked with tmux 3.5a, 3.7c and 3.8.
 | Pane title, `:cwd` on creation and respawn, `save-buffer!` path | Expands formats | Literal by default, accepts `fmt` |
 | `display-message!` text | Expands formats and time without `-l` | Uses `-l` unless passed `fmt` |
 | `command-prompt!` label and initial text | Splits on commas and expands time and formats | Literal single-line strings |
+| `if-format!` condition | Tests the expanded format with `if-shell -F` | Requires `fmt` |
 | `display-menu!` title and labels | Expands formats and renders styles | Literal by default, accepts `fmt` |
 | `display-popup!` title and working directory | Expands formats and renders title styles | Literal by default, accepts `fmt` |
 | `break-pane!` name and paste buffer names | No expansion | Plain strings |
@@ -1009,10 +1043,12 @@ notifications as they happen.
 - [Terminal prompts](#terminal-prompts), [interactive menus](#interactive-menus)
   and [terminal popups](#terminal-popups) use a separate process so the
   connection remains available while tmux waits for the user.
-- `source-file` and its alias `source` use a separate client, including in
-  `control/command!`. Commands inside a config file generate extra replies
-  that could otherwise be mistaken for responses to later calls. Pass an
-  explicit target when the config depends on the current pane.
+- `source-file`, `if-shell` and their aliases `source` and `if` use a separate
+  client, including in `control/command!`. Nested commands can generate
+  extra replies that would be mistaken for responses to concurrent calls.
+  Pass explicit targets when using raw commands. With raw `if-shell -t`
+  the target applies only to the condition. [Format conditions](#format-conditions)
+  set the default pane for the selected command as well.
 - Notifications are delivered in order on a separate thread. A listener can
   query the same connection or call `control/close!` from a callback.
   Keep callbacks short. When the queue reaches the `:notification-limit`

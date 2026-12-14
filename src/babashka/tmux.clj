@@ -161,7 +161,8 @@
 (defn fmt
   "Request tmux format expansion for a session or window name on creation
   or rename, a pane title, a start directory, a save-buffer! path,
-  a display-message! message, a menu title or label, or a popup title.
+  a display-message! message, a menu title or label, a popup title,
+  or an if-format! condition.
   Use only trusted expressions. A tmux format can run shell commands."
   [expression]
   (when-not (string? expression)
@@ -1624,6 +1625,39 @@
    (when-not (string? config)
      (throw (ex-info "Expected a tmux configuration string" {})))
    (impl/run server (conj (source-args opts) "-") {:in config})))
+
+;;;; Conditionals
+
+(defn if-format!
+  "Test a trusted fmt at an exact pane ID and return the chosen command's
+  stdout. Empty results and those starting with 0 are false. Each branch
+  is one trusted tmux command vector of single-line strings. An omitted
+  false branch does nothing. Commands default to the target pane.
+  Uses a separate tmux client, even with a control connection."
+  ([server pane-id condition then] (if-format! server pane-id condition then nil))
+  ([server pane-id condition then otherwise]
+   (when-not (and (string? pane-id) (re-matches #"%(?:0|[1-9]\d*)" pane-id))
+     (throw (ex-info "Expected a pane ID" {:type ::invalid-target})))
+   (when-not (and (impl/format-expression? condition)
+                  (impl/control-safe? [(:expression condition)]))
+     (throw (ex-info "Expected a single-line tmux fmt condition" {:type ::invalid-argument})))
+   (let [command (impl/command-line
+                  (cond-> ["if-shell" "-F" "--" (:expression condition) (impl/nested-command then)]
+                    (some? otherwise) (conj (impl/nested-command otherwise))))
+         ;; source-file -t gives both the condition and the branch the same
+         ;; context. A stale target can silently fall back to the active pane.
+         ;; Check the actual ID before evaluating any user-supplied format.
+         guard (str "#{==:#{pane_id}," pane-id "}")
+         marker (str (random-uuid))
+         script (str (impl/command-line ["if-shell" "-F" guard])
+                     " { " command " } { display-message -p " marker " }\n")]
+     (require-flags! server "if-shell" ["-F"])
+     (require-flags! server "source-file" ["-t"])
+     (check-sender! server)
+     (let [out (source-string! server script {:target pane-id})]
+       (when (= out (str marker "\n"))
+         (throw (ex-info "Pane not found" {:type ::pane-not-found :target pane-id})))
+       out))))
 
 ;;;; Channels
 

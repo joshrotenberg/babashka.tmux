@@ -14,15 +14,12 @@
       (when-not (or (nil? key) (and (string? key) (not (str/blank? key))
                                     (impl/control-safe? [key])))
         (invalid! "Expected a menu shortcut key name"))
-      (when-not (and (vector? command) (seq command) (every? string? command)
-                     (not (str/blank? (first command))) (impl/control-safe? command))
-        (invalid! "Expected one tmux command as a vector of single-line strings"))
       ;; A leading '-' disables a menu entry. A neutral style lets a
       ;; literal label start with a dash without changing its shortcut.
       [(if (str/starts-with? text "-") (str "#[default]" text) text)
        (or key "")
        ;; tmux expands this field once before parsing the nested command.
-       (str/replace (impl/command-line command) "#" "#{?pane_id,##,}")])))
+       (str/replace (impl/nested-command command) "#" "#{?pane_id,##,}")])))
 
 (defn arguments [items title]
   (when-not (and (sequential? items) (some map? items))

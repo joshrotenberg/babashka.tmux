@@ -233,6 +233,13 @@
   (str/join " " (cons (if (re-matches #"[a-z][a-z-]*" (str cmd)) cmd (quote-arg cmd))
                       (map quote-arg args))))
 
+(defn nested-command [command]
+  (when-not (and (vector? command) (seq command) (every? string? command)
+                 (not (str/blank? (first command))) (control-safe? command))
+    (throw (ex-info "Expected one tmux command as a vector of single-line strings"
+                    {:type :babashka.tmux/invalid-argument})))
+  (command-line command))
+
 (defn check-timeout! [timeout-ms]
   (when-not (pos-int? timeout-ms)
     (throw (ex-info ":timeout-ms must be a positive integer" {:timeout-ms timeout-ms}))))
