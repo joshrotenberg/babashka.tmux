@@ -1,6 +1,7 @@
 (ns babashka.tmux.keys-buffers-test
   (:require [babashka.fs :as fs]
             [babashka.tmux :as t]
+            [babashka.tmux.control :as c]
             [babashka.tmux.test-util :as u :refer [*server*]]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]))
@@ -61,6 +62,54 @@
     (is (= ["b2"] (map :name (t/list-buffers *server*))))
     (t/delete-buffer! *server* {:name "b2"})
     (is (= [] (t/list-buffers *server*)))))
+
+(defn- failure [f]
+  (try (f) nil (catch clojure.lang.ExceptionInfo e (ex-data e))))
+
+(deftest rename-buffer-test
+  (let [{s :session-id} (u/session!)
+        data (byte-array (map unchecked-byte (range 256)))
+        dest "-quoted ' #{session_name} 雪 "
+        file (fs/create-temp-file)]
+    (try
+      (c/with-connection [conn *server* {:session s}]
+        (doseq [server [*server* (c/server conn)]]
+          (testing "rename in place preserves binary data and literal names"
+            (fs/write-bytes file data)
+            (t/tmux! *server* "load-buffer" "-b" "src" (str file))
+            (fs/write-bytes file (byte-array 0))
+            (is (nil? (t/rename-buffer! server "src" ";")))
+            (is (nil? (t/rename-buffer! server ";" dest)))
+            (is (nil? (t/rename-buffer! server dest dest)))
+            (is (= [{:name dest :size 256}] (t/list-buffers server {:fields [:name :size]})))
+            (t/save-buffer! server (str file) {:name dest})
+            (is (= (seq data) (seq (fs/read-all-bytes file))))
+            (t/delete-buffer! server {:name dest}))
+          (testing "only explicit replacement may discard an occupied buffer"
+            (t/set-buffer! server "first" {:name "a"})
+            (t/set-buffer! server "second" {:name "b"})
+            (doseq [target ["missing" "b"]]
+              (is (= {:type ::t/buffer-not-found :name "missing"}
+                     (failure #(t/rename-buffer! server "missing" target {:replace? true})))))
+            (is (= {:type ::t/buffer-exists :name "b"}
+                   (failure #(t/rename-buffer! server "a" "b"))))
+            (is (= "first" (t/show-buffer server {:name "a"})))
+            (is (= "second" (t/show-buffer server {:name "b"})))
+            (is (nil? (t/rename-buffer! server "a" "b" {:replace? true})))
+            (is (= [{:name "b"}] (t/list-buffers server {:fields [:name]})))
+            (is (= "first" (t/show-buffer server {:name "b"})))
+            (t/delete-buffer! server {:name "b"}))))
+      (finally (fs/delete file)))))
+
+(deftest rename-buffer-validation
+  (doseq [bad [nil "" (t/fmt "name") "a\u0000b"]]
+    (is (= ::t/invalid-argument (:type (failure #(t/rename-buffer! *server* bad "b")))))
+    (is (= ::t/invalid-argument (:type (failure #(t/rename-buffer! *server* "a" bad))))))
+  (doseq [bad ["a\\b" "a\tb" "a\nb"]]
+    (is (= ::t/invalid-argument (:type (failure #(t/rename-buffer! *server* "a" bad))))))
+  (with-redefs [t/list-commands (constantly [{:name "set-buffer" :usage "[-b name] data"}])]
+    (is (= {:type ::t/unsupported :command "set-buffer" :flag "-n"}
+           (failure #(t/rename-buffer! *server* "a" "b"))))))
 
 (deftest load-buffer-large-test
   (testing "large text goes over stdin byte for byte"

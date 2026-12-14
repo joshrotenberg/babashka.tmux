@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Build a pinned Linux release into a caller-supplied directory.
+set -euo pipefail
+version=${1:?usage: build-tmux VERSION BIN_DIR}
+dest=${2:?usage: build-tmux VERSION BIN_DIR}
+case "$version" in
+  3.5a) sha=16216bd0877170dfcc64157085ba9013610b12b082548c7c9542cc0103198951 ;;
+  3.7c) sha=7c60cae9a0e25288e2e24750aafc9e8800fc7fd4555e447e1b29ee4201cfb3bf ;;
+  3.8)  sha=e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e ;;
+  *) echo "No pinned archive for tmux $version" >&2; exit 1 ;;
+esac
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+archive="tmux-$version.tar.gz"
+curl -fsSL --retry 3 "https://github.com/tmux/tmux/releases/download/$version/$archive" -o "$work/$archive"
+echo "$sha  $work/$archive" | sha256sum --check
+tar -xzf "$work/$archive" -C "$work"
+(
+  cd "$work/tmux-$version"
+  ./configure
+  make -j2
+)
+mkdir -p "$dest"
+install -m 755 "$work/tmux-$version/tmux" "$dest/tmux"
+"$dest/tmux" -V
+test "$("$dest/tmux" -V)" = "tmux $version"
