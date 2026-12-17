@@ -1,6 +1,8 @@
 # clj-tmux
 
 [![CI](https://github.com/joshrotenberg/clj-tmux/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joshrotenberg/clj-tmux/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/joshrotenberg/clj-tmux?sort=semver)](https://github.com/joshrotenberg/clj-tmux/releases)
+[![Clojars](https://img.shields.io/clojars/v/io.github.joshrotenberg/clj-tmux.svg)](https://clojars.org/io.github.joshrotenberg/clj-tmux)
 [![tmux](https://img.shields.io/badge/tmux-3.5a%20to%203.8-blue)](https://github.com/tmux/tmux)
 [![Babashka](https://img.shields.io/badge/Babashka-1.13.231-green)](https://babashka.org)
 [![JVM](https://img.shields.io/badge/JVM-21-green)](https://clojure.org)
@@ -18,24 +20,22 @@ Experimental. The API is not stable.
 
 ## Install
 
-Use this Git dependency in `bb.edn` or `deps.edn`. Replace `<sha>` with
-the full commit SHA of the revision you want to use.
-
-```clojure
-{:deps {io.github.joshrotenberg/clj-tmux
-        {:git/url "https://github.com/joshrotenberg/clj-tmux"
-         :git/sha "<sha>"}}}
-```
-
-For a [published release](https://clojars.org/io.github.joshrotenberg/clj-tmux),
-use the Maven coordinate below. Until the first release, use the Git
-dependency above. `0.0.0` is an unpublished placeholder.
+Add the [Clojars release](https://clojars.org/io.github.joshrotenberg/clj-tmux)
+to `bb.edn` or `deps.edn`.
 
 <!-- x-release-please-start-version -->
 ```clojure
 {:deps {io.github.joshrotenberg/clj-tmux {:mvn/version "0.1.0"}}}
 ```
 <!-- x-release-please-end -->
+
+To pin a Git revision instead, replace `<sha>` with its full commit SHA.
+
+```clojure
+{:deps {io.github.joshrotenberg/clj-tmux
+        {:git/url "https://github.com/joshrotenberg/clj-tmux"
+         :git/sha "<sha>"}}}
+```
 
 Upgrading from `babashka.tmux`? Replace the existing dependency entry.
 The [migration guide](doc/migration.md) covers the namespace aliases and the

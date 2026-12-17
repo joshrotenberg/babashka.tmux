@@ -2,23 +2,22 @@
 
 ## 0.1.0 (2026-12-17)
 
+First release of clj-tmux for Babashka and JVM Clojure. The API is experimental.
+Tested with tmux 3.5a, 3.7c and 3.8 on Linux and Homebrew tmux on macOS.
 
-### ⚠ BREAKING CHANGES
+### Driver
 
-* name error keywords after the clj-tmux namespaces ([#31](https://github.com/joshrotenberg/clj-tmux/issues/31))
+- Create and manage sessions, windows, panes and clients. Configure options, environment variables and hooks. Use the [command inventory](https://github.com/joshrotenberg/clj-tmux/blob/v0.1.0/doc/command-inventory.md) to find wrappers or call tmux directly. (#1, #20)
+- Use one-off commands or a persistent control connection with concurrent requests, notifications and command batches. (#4, #20)
+- Send literal or multiline text, verify delivery before submitting, capture scrollback and watch pane output. (#3, #20)
+- Inspect a server snapshot, locate the calling pane, track lifecycle changes and run isolated temporary servers. (#20)
+- Lint the scope macros with the clj-kondo configuration included in the jar. (#29)
 
-### Features
+### Upgrading from Git revisions
 
-* control mode client and transport ([#4](https://github.com/joshrotenberg/clj-tmux/issues/4)) ([27ce6db](https://github.com/joshrotenberg/clj-tmux/commit/27ce6db2e4997f82b8d5fd24ff88102e0248d33a))
-* name error keywords after the clj-tmux namespaces ([#31](https://github.com/joshrotenberg/clj-tmux/issues/31)) ([a195877](https://github.com/joshrotenberg/clj-tmux/commit/a195877ca87fed20f9434052c497d83a8ad1c34c))
-* pluggable pane input and output layer ([#3](https://github.com/joshrotenberg/clj-tmux/issues/3)) ([2fca004](https://github.com/joshrotenberg/clj-tmux/commit/2fca00435f684f151d89dfa91bb8f1a2704527f5))
-* tmux CLI API ([#1](https://github.com/joshrotenberg/clj-tmux/issues/1)) ([638a8c1](https://github.com/joshrotenberg/clj-tmux/commit/638a8c126d968d25154b700e2bed95c35ceb7dc3))
-
-
-### Bug Fixes
-
-* detect a replaced pane process in same-pane? ([#28](https://github.com/joshrotenberg/clj-tmux/issues/28)) ([ba26abc](https://github.com/joshrotenberg/clj-tmux/commit/ba26abcc8fa7617a2a2c2e4f74a3b977a4ab7d46))
-* propagate session lookup failures when tmux cannot answer ([#27](https://github.com/joshrotenberg/clj-tmux/issues/27)) ([19bcbbf](https://github.com/joshrotenberg/clj-tmux/commit/19bcbbfeedc736c0f328dac737bc4ba889ef29f5))
-* ship clj-kondo config and give argument errors a type ([#29](https://github.com/joshrotenberg/clj-tmux/issues/29)) ([7cd6ecb](https://github.com/joshrotenberg/clj-tmux/commit/7cd6ecb327b53fdce37060629b2d3d666397c124))
-
-## Changelog
+- Replace the old dependency with `io.github.joshrotenberg/clj-tmux`. Use `clj-tmux.core`, `clj-tmux.control`, `clj-tmux.io` and `clj-tmux.lifecycle`. The original `babashka.tmux` namespaces remain available. See the [migration guide](https://github.com/joshrotenberg/clj-tmux/blob/v0.1.0/doc/migration.md). (#21)
+- Control replies preserve carriage returns. (#22)
+- `has-session?` now propagates connection errors. It returns false when tmux reports a missing session or no server. (#27)
+- `pane-identity` now includes the pane's process ID. `same-pane?` returns false after that process exits or is replaced. Save identities again after upgrading, since older ones no longer match. (#28)
+- Argument errors that had no `:type` now use `:clj-tmux.core/invalid-argument`. (#29)
+- Error `:type` keywords now use the `clj-tmux` namespaces, even when you call through `babashka.tmux`. In error handlers, replace `:babashka.tmux/...` with `:clj-tmux.core/...`. The migration guide lists the other prefixes. (#31)
