@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Lint the downstream example the way a project using the library would,
+# with only the clj-kondo configuration the library exports.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/.clj-kondo"
+cp "$root/test/consumer/smoke.clj" "$work/"
+cd "$work"
+clj-kondo --lint "$root/src:$root/resources" --dependencies --copy-configs --skip-lint
+clj-kondo --lint smoke.clj

@@ -14,8 +14,9 @@
         :org.babashka/cli {:coerce {:nses [:symbol] :vars [:symbol]}}}
   jvm-test {:doc "Run the tests on JVM Clojure."
             :task (shell "bb clojure -M:test")}
-  lint {:doc "Lint the driver, tests and build."
-        :task (shell "clj-kondo --lint src test build.clj bb.edn deps.edn")}
+  lint {:doc "Lint the driver, tests and build, then a consumer with the exported config."
+        :task (do (shell "clj-kondo --lint src test build.clj bb.edn deps.edn")
+                  (shell "script/lint-consumer"))}
   jar {:doc "Build the library jar and POM."
        :task (shell "bb clojure -T:build jar")}
   smoke {:doc "Run both consumers against the jar built by bb jar."
