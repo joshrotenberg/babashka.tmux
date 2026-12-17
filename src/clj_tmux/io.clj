@@ -218,7 +218,7 @@
     (instance? java.util.regex.Pattern rule) (re-find rule text)
     (string? rule) (when (str/includes? text rule) rule)
     (fn? rule) (rule text)
-    :else (throw (ex-info "A rule is a regex, string or function" {:rule rule}))))
+    :else (throw (ex-info "A rule is a regex, string or function" {:type :babashka.tmux/invalid-argument :rule rule}))))
 
 (defn matcher
   "Test named `rules` against each `:screen` text. A rule is a regex, a
@@ -427,7 +427,7 @@
                              text))]
       (if bad
         (throw (ex-info (format "Text contains control character 0x%02x" (int bad))
-                        {:status :not-sent :char (int bad)}))
+                        {:type :babashka.tmux/invalid-argument :status :not-sent :char (int bad)}))
         (strategy server pane text)))))
 
 (defn- wait-until [f timeout-ms interval-ms]
