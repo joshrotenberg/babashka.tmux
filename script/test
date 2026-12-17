@@ -8,6 +8,8 @@ work=$(mktemp -d /tmp/bbtmux.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
 export TMUX_TMPDIR="$work"
 unset TMUX TMUX_PANE
+# tmux picks vi keys from these, and Escape doesn't cancel a prompt in vi mode.
+unset EDITOR VISUAL
 tmux -V
 bb --version
 status=0
