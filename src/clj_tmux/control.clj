@@ -322,7 +322,7 @@
   ([server {:keys [session read-only? timeout-ms notification-limit]
             :or {timeout-ms 5000 notification-limit 4096}}]
    (when-not (and (pos-int? notification-limit) (< notification-limit Integer/MAX_VALUE))
-     (throw (ex-info "Invalid notification limit" {:notification-limit notification-limit})))
+     (throw (ex-info "Invalid notification limit" {:type :babashka.tmux/invalid-argument :notification-limit notification-limit})))
    (impl/check-timeout! timeout-ms)
    (impl/check-socket-path! server)
    (let [argv (-> (impl/base-argv server)

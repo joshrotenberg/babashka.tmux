@@ -1,4 +1,5 @@
 ;; Run from test/consumer so only the dependency supplies the library.
+;; script/lint-consumer also lints this file with the exported configuration.
 (require '[clj-tmux.core :as tmux]
          '[clj-tmux.control :as control]
          '[clj-tmux.io :as pane-io]
@@ -6,7 +7,20 @@
          '[babashka.tmux :as old]
          '[babashka.tmux.control :as old-control]
          '[babashka.tmux.io :as old-io]
-         '[babashka.tmux.lifecycle :as old-life])
+         '[babashka.tmux.lifecycle :as old-life]
+         '[clojure.java.io :as io])
+
+(assert (io/resource "clj-kondo.exports/io.github.joshrotenberg/clj-tmux/config.edn"))
+
+;; The scope macros expand from both sets of namespaces.
+(tmux/with-temp-server [srv]
+  (let [{:keys [session-id]} (tmux/new-session! srv {:cmd ["cat"]})]
+    (old-control/with-connection [conn srv {:session session-id}]
+      (assert (= session-id (tmux/query (control/server conn) session-id "#{session_id}"))))))
+(old/with-temp-server [srv {:config "/dev/null"}]
+  (let [{:keys [session-id]} (old/new-session! srv {:cmd ["cat"]})]
+    (control/with-connection [conn srv {:session session-id}]
+      (assert (control/open? conn)))))
 
 (let [server {:socket-name (str "bbtmux-test-" (random-uuid))}]
   (try

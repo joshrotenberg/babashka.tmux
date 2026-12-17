@@ -1,4 +1,2 @@
-{:hooks {:macroexpand {clj-tmux.core/with-temp-server hooks.scope/with-resource
-                       clj-tmux.control/with-connection hooks.scope/with-resource
-                       babashka.tmux/with-temp-server hooks.scope/with-resource
-                       babashka.tmux.control/with-connection hooks.scope/with-resource}}}
+;; The macro hooks ship in the jar. Lint this repository with the same copy.
+{:config-paths ["../resources/clj-kondo.exports/io.github.joshrotenberg/clj-tmux"]}

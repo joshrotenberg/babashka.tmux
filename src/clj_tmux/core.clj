@@ -166,7 +166,7 @@
   Use only trusted expressions. A tmux format can run shell commands."
   [expression]
   (when-not (string? expression)
-    (throw (ex-info "Expected a tmux format string" {})))
+    (throw (ex-info "Expected a tmux format string" {:type :babashka.tmux/invalid-argument})))
   (impl/->Format expression))
 
 (defn- query-output [server target format]
@@ -225,7 +225,7 @@
   Checks both grouped flags and flags that take a value."
   [server command flag]
   (when-not (and (string? flag) (re-matches #"-[a-zA-Z0-9]" flag))
-    (throw (ex-info "Expected a single tmux flag" {:flag flag})))
+    (throw (ex-info "Expected a single tmux flag" {:type :babashka.tmux/invalid-argument :flag flag})))
   (usage-flag? (:usage (command-info server command)) flag))
 
 (defn- require-flags! [server command flags]
@@ -1037,7 +1037,7 @@
                         (into (flag "-Z" keep-zoom?))
                         (into (case direction
                                 nil [] :up ["-U"] :down ["-D"] :left ["-L"] :right ["-R"]
-                                (throw (ex-info "Invalid pane direction" {:direction direction}))))))
+                                (throw (ex-info "Invalid pane direction" {:type :babashka.tmux/invalid-argument :direction direction}))))))
    nil))
 
 (defn mark-pane!
@@ -1214,7 +1214,8 @@
   ([server key command] (bind-key! server key command nil))
   ([server key command {:keys [table repeat? note]}]
    (when-not (or (string? command) (and (vector? command) (seq command)))
-     (throw (ex-info "Expected a tmux command string or nonempty vector" {:key key})))
+     (throw (ex-info "Expected a tmux command string or nonempty vector"
+                     {:type :babashka.tmux/invalid-argument :key key})))
    (impl/run server (-> ["bind-key"]
                         (into (opt "-T" table))
                         (into (flag "-r" repeat?))
@@ -1259,7 +1260,7 @@
                         (into (flag "-e" exit-at-bottom?))
                         (into (case page
                                 nil [] :up ["-u"] :down ["-d"]
-                                (throw (ex-info "Invalid page direction" {:page page}))))))
+                                (throw (ex-info "Invalid page direction" {:type :babashka.tmux/invalid-argument :page page}))))))
    nil))
 
 (defn send-client-keys!
@@ -1445,7 +1446,8 @@
     :global-window ["-g" "-w"]
     :pane ["-p"]
     (throw (ex-info (str "Unknown option scope: " scope)
-                    {:scope scope
+                    {:type :babashka.tmux/invalid-argument
+                     :scope scope
                      :scopes #{:server :global :session :window :global-window :pane}}))))
 
 (defn set-option!
@@ -1554,7 +1556,8 @@
     :global-window ["-g" "-w"]
     :pane ["-p"]
     (throw (ex-info (str "Unknown hook scope: " scope)
-                    {:scope scope
+                    {:type :babashka.tmux/invalid-argument
+                     :scope scope
                      :scopes #{:global :session :window :global-window :pane}}))))
 
 (defn set-hook!
@@ -1625,7 +1628,8 @@
   ([server path opts]
    (let [paths (if (sequential? path) path [path])]
      (when (or (empty? paths) (some #(or (str/blank? (str %)) (= "-" (str %))) paths))
-       (throw (ex-info "Expected file paths; use source-string! for stdin" {})))
+       (throw (ex-info "Expected file paths; use source-string! for stdin"
+                     {:type :babashka.tmux/invalid-argument})))
      (impl/run server (into (source-args opts) paths)))))
 
 (defn source-string!
@@ -1634,7 +1638,7 @@
   ([server config] (source-string! server config nil))
   ([server config opts]
    (when-not (string? config)
-     (throw (ex-info "Expected a tmux configuration string" {})))
+     (throw (ex-info "Expected a tmux configuration string" {:type :babashka.tmux/invalid-argument})))
    (impl/run server (conj (source-args opts) "-") {:in config})))
 
 ;;;; Server jobs and conditionals
@@ -1751,7 +1755,7 @@
   ([server channel] (wait-for! server channel nil))
   ([server channel {:keys [signal? lock? unlock?] :as opts}]
    (when (> (count (filter identity [signal? lock? unlock?])) 1)
-     (throw (ex-info "Choose only one channel operation" {:channel channel})))
+     (throw (ex-info "Choose only one channel operation" {:type :babashka.tmux/invalid-argument :channel channel})))
    (impl/run server (-> ["wait-for"]
                         (into (flag "-S" signal?))
                         (into (flag "-L" lock?))

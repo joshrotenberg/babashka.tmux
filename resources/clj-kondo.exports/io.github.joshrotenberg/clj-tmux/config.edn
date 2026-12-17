@@ -1,0 +1,4 @@
+{:hooks {:macroexpand {clj-tmux.core/with-temp-server hooks.clj-tmux.scope/with-resource
+                       clj-tmux.control/with-connection hooks.clj-tmux.scope/with-resource
+                       babashka.tmux/with-temp-server hooks.clj-tmux.scope/with-resource
+                       babashka.tmux.control/with-connection hooks.clj-tmux.scope/with-resource}}}

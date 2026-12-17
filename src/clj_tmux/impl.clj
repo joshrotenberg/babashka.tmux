@@ -67,12 +67,12 @@
   directly."
   [{:keys [cmd shell]}]
   (when (and cmd shell)
-    (throw (ex-info "Pass :cmd or :shell, not both" {:cmd cmd :shell shell})))
+    (throw (ex-info "Pass :cmd or :shell, not both" {:type :babashka.tmux/invalid-argument :cmd cmd :shell shell})))
   (cond
     shell ["--" (str shell)]
     (nil? cmd) []
     (string? cmd) (throw (ex-info ":cmd must be a vector of strings; use :shell for a shell string"
-                                  {:cmd cmd}))
+                                  {:type :babashka.tmux/invalid-argument :cmd cmd}))
     (empty? cmd) []
     (= 1 (count cmd)) ["--" (shell-quote (first cmd))]
     :else (into ["--"] (map str) cmd)))
@@ -162,7 +162,7 @@
   "Global tmux arguments for a server map."
   [{:keys [socket-name socket-path] :as server}]
   (when (and socket-name socket-path)
-    (throw (ex-info "Pass :socket-name or :socket-path, not both" {:server server})))
+    (throw (ex-info "Pass :socket-name or :socket-path, not both" {:type :babashka.tmux/invalid-argument :server server})))
   (let [config (if (contains? server :config)
                  (:config server)
                  (when (or socket-name socket-path) "/dev/null"))]
@@ -229,7 +229,8 @@
   tmux command line."
   [[cmd & args]]
   (when-not (control-safe? (cons (str cmd) (map str args)))
-    (throw (ex-info "Control mode arguments cannot contain LF, CR or NUL" {:args (vec (cons cmd args))})))
+    (throw (ex-info "Control mode arguments cannot contain LF, CR or NUL"
+                    {:type :babashka.tmux/invalid-argument :args (vec (cons cmd args))})))
   (str/join " " (cons (if (re-matches #"[a-z][a-z-]*" (str cmd)) cmd (quote-arg cmd))
                       (map quote-arg args))))
 
@@ -242,7 +243,7 @@
 
 (defn check-timeout! [timeout-ms]
   (when-not (pos-int? timeout-ms)
-    (throw (ex-info ":timeout-ms must be a positive integer" {:timeout-ms timeout-ms}))))
+    (throw (ex-info ":timeout-ms must be a positive integer" {:type :babashka.tmux/invalid-argument :timeout-ms timeout-ms}))))
 
 (defn- run-process
   [server args {:keys [in escape? timeout-ms] :or {escape? true}}]
@@ -370,7 +371,8 @@
         unknown (when only (remove (set (map first spec)) only))]
     (when (seq unknown)
       (throw (ex-info (str "Unknown fields: " (str/join ", " unknown))
-                      {:unknown (vec unknown) :known (mapv first spec)})))
+                      {:type :babashka.tmux/invalid-argument
+                       :unknown (vec unknown) :known (mapv first spec)})))
     (-> (if only (filterv (comp only first) spec) (vec spec))
         (into (map (fn [[k f]] [k f :str])) extra))))
 

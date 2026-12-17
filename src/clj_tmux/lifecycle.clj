@@ -92,7 +92,7 @@
   ([conn] (watch conn {}))
   ([conn {:keys [interval-ms baseline] :as opts}]
    (when-not (or (nil? interval-ms) (pos-int? interval-ms))
-     (throw (ex-info "Expected a positive :interval-ms or nil" {:interval-ms interval-ms})))
+     (throw (ex-info "Expected a positive :interval-ms or nil" {:type :babashka.tmux/invalid-argument :interval-ms interval-ms})))
    (let [key (gensym "lifecycle")
          exit (promise)
          watcher {:conn conn :key key :exit exit :status (atom {})

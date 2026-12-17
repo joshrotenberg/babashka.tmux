@@ -30,7 +30,7 @@
                             [:license
                              [:name "MIT License"]
                              [:url "https://opensource.org/license/mit"]]]]})
-  (b/copy-dir {:src-dirs ["src"] :target-dir class-dir})
+  (b/copy-dir {:src-dirs ["src" "resources"] :target-dir class-dir})
   (b/copy-file {:src "LICENSE" :target (str class-dir "/META-INF/LICENSE")})
   (b/jar {:class-dir class-dir :jar-file jar-file})
   (println "wrote" jar-file))
