@@ -1,5 +1,6 @@
 (ns clj-tmux.server-test
   (:require [babashka.fs :as fs]
+            [clj-tmux.control :as c]
             [clj-tmux.core :as t]
             [clj-tmux.test-util :as u :refer [*server*]]
             [clojure.test :refer [deftest is testing use-fixtures]]))
@@ -84,6 +85,25 @@
       (Thread/sleep 1100)
       (is (= pane-id (:pane-id (u/session!))))
       (is (false? (t/same-pane? *server* id))))))
+
+(deftest pane-process-identity-test
+  (let [{:keys [session-id pane-id]} (u/session!)]
+    (t/set-option! *server* "remain-on-exit" "on" {:scope :pane :target pane-id})
+    (c/with-connection [conn *server* {:session session-id}]
+      (doseq [server [*server* (c/server conn)]]
+        (let [id (t/pane-identity server pane-id)]
+          (is (= (:pid (t/pane server pane-id)) (:pane-pid id)))
+          (testing "a respawned pane keeps its id, but not the identity"
+            (t/respawn-pane! server pane-id {:kill? true :cmd ["cat"]})
+            (is (= pane-id (:pane-id (t/pane-identity server pane-id))))
+            (is (false? (t/same-pane? server id)))))
+        (let [id (t/pane-identity server pane-id)]
+          (testing "a retained pane loses the identity when its process exits"
+            (is (true? (t/same-pane? server id)))
+            (t/send-keys! server pane-id "C-d")
+            (is (u/eventually #(not (t/same-pane? server id))))
+            (is (nil? (:pane-pid (t/pane-identity server pane-id)))))
+          (t/respawn-pane! server pane-id {:cmd ["cat"]}))))))
 
 (deftest raw-test
   (u/session!)

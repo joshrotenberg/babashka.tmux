@@ -154,13 +154,20 @@ no matching session. Other failures, including socket permission errors,
 throw. If a lookup fails, keep any saved session state until you can
 check again.
 
-tmux reuses pane ids after a server restart. `pane-identity` adds the
-server's pid and start time, and `same-pane?` checks it:
+tmux reuses pane ids after a server restart, and a respawned pane keeps
+its id while running a new process. `pane-identity` adds the pid of the
+pane's process and the server's pid and start time, and `same-pane?`
+checks them:
 
 ```clojure
 (def id (tmux/pane-identity srv "%0"))
-(tmux/same-pane? srv id) ;=> false once the server has restarted
+;;=> {:pane-id "%0", :pane-pid 7012, :server-pid 6491, :server-start-time 1797012782}
+(tmux/same-pane? srv id)
+;;=> false once the process exits or is replaced, or the server restarts
 ```
+
+The process is the one tmux started in the pane. Programs launched from a
+shell in the pane don't change the identity.
 
 Look up one object with the same `:fields` and `:extra` options as the list
 functions. A missing object returns `nil`. A bare number passed to `window`
@@ -1286,7 +1293,8 @@ on both runtimes with the jar as the only source of clj-tmux. See the
 [release guide](RELEASING.md) and [changelog](CHANGELOG.md).
 
 Tests use random private sockets and an empty tmux config by default.
-`script/test` also isolates the socket directory, stops any remaining test
+`script/test` also isolates the socket directory, unsets `EDITOR` and
+`VISUAL` so tmux keeps its default key mode, stops any remaining test
 servers and fails on leaks or uncaught thread exceptions in the output.
 The 100 individual queries and the batch of 50 commands check the returned
 pane IDs on both transports. Timings are diagnostic and can vary with

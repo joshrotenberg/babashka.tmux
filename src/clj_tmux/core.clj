@@ -1185,17 +1185,22 @@
   nil)
 
 (defn pane-identity
-  "What identifies pane `target` across server restarts, when tmux reuses
-  pane ids: `{:pane-id :server-pid :server-start-time}`."
+  "What identifies the process in pane `target`:
+  `{:pane-id :pane-pid :server-pid :server-start-time}`. tmux reuses pane
+  ids after a server restart and keeps them when a pane is respawned.
+  `:pane-pid` is nil when the pane has no running process."
   [server target]
   (let [fs [[:pane-id "#{pane_id}" :str]
+            ;; 3.5a and 3.7c still report the old pid after the process exits.
+            [:pane-pid "#{?pane_dead,,#{pane_pid}}" :int]
             [:server-pid "#{pid}" :int]
             [:server-start-time "#{start_time}" :int]]]
     (query-record server target fs)))
 
 (defn same-pane?
-  "True when `identity` (from `pane-identity`) still names a live pane on
-  `server`."
+  "True when `identity` (from `pane-identity`) still names a pane on
+  `server` with the same process. False once that process exits or is
+  replaced, the pane is gone, or the server has restarted."
   [server identity]
   (try
     (= identity (pane-identity server (:pane-id identity)))
