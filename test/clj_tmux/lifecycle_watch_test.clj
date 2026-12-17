@@ -99,7 +99,7 @@
                                  a
                                  (do (deliver started true)
                                      (deref (:closed conn) 5000 nil)
-                                     (throw (ex-info "lost connection" {:type :babashka.tmux.control/closed})))))]
+                                     (throw (ex-info "lost connection" {:type :clj-tmux.control/closed})))))]
       (let [watcher (life/watch conn {:interval-ms nil
                                      :on-event #(swap! events conj %)
                                      :on-error #(swap! errors conj %)})]
@@ -175,10 +175,10 @@
         (try
           (reset! sample (assoc a :links {}))
           (life/resync! watcher)
-          (is (u/eventually #(= [:babashka.tmux/inconsistent-snapshot] @errors)))
+          (is (u/eventually #(= [:clj-tmux.core/inconsistent-snapshot] @errors)))
           (reset! sample nil)
           (life/resync! watcher)
-          (is (u/eventually #(= [:babashka.tmux/inconsistent-snapshot :babashka.tmux.lifecycle/unavailable] @errors)))
+          (is (u/eventually #(= [:clj-tmux.core/inconsistent-snapshot :clj-tmux.lifecycle/unavailable] @errors)))
           (is (= a (life/state watcher)))
           (is (empty? @events))
           (reset! sample b)

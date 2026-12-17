@@ -21,7 +21,7 @@
         (doseq [server [srv (c/server conn)]]
           (is (false? (:floating? (t/pane server p))))
           (if-not (t/supports-command? server "new-pane")
-            (is (= :babashka.tmux/unsupported (:type (failure #(t/new-pane! server p {:cmd ["cat"]})))))
+            (is (= :clj-tmux.core/unsupported (:type (failure #(t/new-pane! server p {:cmd ["cat"]})))))
             (do
               (testing "a detached floating pane leaves the tiled layout and focus intact"
                 (let [payload ";$HOME #{pane_id} 雪"
@@ -51,7 +51,7 @@
                           (is (= (-> before (update :left + 4) (update :top + 4))
                                  (geometry server id)))
                           (is (failure #(t/move-floating-pane! server p {:left 1}))))
-                        (is (= :babashka.tmux/unsupported
+                        (is (= :clj-tmux.core/unsupported
                                (:type (failure #(t/move-floating-pane! server id {:left 9}))))))))
                   (is (:active? (t/pane server p)))
                   (t/kill-pane! server id)
@@ -67,11 +67,11 @@
 
 (deftest floating-pane-validation
   (doseq [opts [{:width 0} {:height "101%"} {:top "#{pane_top}"} {:left -1}]]
-    (is (= :babashka.tmux/invalid-argument (:type (failure #(t/new-pane! {} "%0" opts))))))
+    (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/new-pane! {} "%0" opts))))))
   (doseq [opts [nil {} {:left nil} {:left "#(echo 1)"} {:top -2}]]
-    (is (= :babashka.tmux/invalid-argument (:type (failure #(t/move-floating-pane! {} "%0" opts))))))
-  (is (= :babashka.tmux/invalid-target (:type (failure #(t/new-pane! {} "")))))
-  (is (= :babashka.tmux/invalid-target (:type (failure #(t/move-floating-pane! {} nil {:left 0})))))
+    (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/move-floating-pane! {} "%0" opts))))))
+  (is (= :clj-tmux.core/invalid-target (:type (failure #(t/new-pane! {} "")))))
+  (is (= :clj-tmux.core/invalid-target (:type (failure #(t/move-floating-pane! {} nil {:left 0})))))
   (with-redefs [t/list-commands (constantly [{:name "new-pane" :usage "[-dPFt]"}
                                             {:name "move-pane" :usage "[-tX]"}])]
     (is (= "-x" (:flag (failure #(t/new-pane! {} "%0" {:width 10})))))

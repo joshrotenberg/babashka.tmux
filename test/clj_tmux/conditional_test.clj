@@ -32,19 +32,19 @@
             (is (= ";\n" (t/if-format! server q (t/fmt "false") (show ";") write)))
             (is (= (str payload "\n") (t/if-format! server q (t/fmt "0") write (show payload)))))
           (testing "only the selected branch runs, including failures"
-            (is (= :babashka.tmux/error (:type (failure #(t/if-format! server p (t/fmt "1")
+            (is (= :clj-tmux.core/error (:type (failure #(t/if-format! server p (t/fmt "1")
                                                             ["kill-pane" "-t" "%99999"])))))
-            (is (= :babashka.tmux/pane-not-found
+            (is (= :clj-tmux.core/pane-not-found
                    (:type (failure #(t/if-format! server "%99999" (t/fmt "0") write write)))))
             (is (= "before" (t/show-buffer server {:name "check"})))
             (is (= p (t/query server p "#{pane_id}")))))
         (testing "a stale pane ID cannot redirect a branch to the active pane"
           (t/kill-pane! srv q)
-          (is (= :babashka.tmux/pane-not-found
+          (is (= :clj-tmux.core/pane-not-found
                  (:type (failure #(t/if-format! (c/server conn) q (t/fmt "1") write write)))))
           (is (= "before" (t/show-buffer srv {:name "check"})))))
       (c/with-connection [conn srv {:session s :read-only? true}]
-        (is (= :babashka.tmux/read-only-client
+        (is (= :clj-tmux.core/read-only-client
                (:type (failure #(t/if-format! (c/server conn) p (t/fmt "1") write)))))))))
 
 (deftest shell-branches
@@ -76,11 +76,11 @@
                 (fs/delete path)
                 (is (= "missing\n" (t/if-shell! server q (assoc opts :cwd (str path))
                                                  (show "wrong") (show "missing"))))
-                (is (= :babashka.tmux/pane-not-found
+                (is (= :clj-tmux.core/pane-not-found
                        (:type (failure #(t/if-shell! server "%99999" opts (show "wrong"))))))
                 (is (not (fs/exists? path)))))
             (testing "selected command failures propagate"
-              (is (= :babashka.tmux/error (:type (failure #(t/if-shell! server p {:shell "false"}
+              (is (= :clj-tmux.core/error (:type (failure #(t/if-shell! server p {:shell "false"}
                                                               (show "ok") ["kill-pane" "-t" "%99999"])))))
               (is (= p (t/query server p "#{pane_id}")))))
           (testing "a job cannot redirect its branch when its pane disappears"
@@ -99,13 +99,13 @@
                 (t/set-buffer! srv "before" {:name "check"})
                 (t/kill-pane! srv id)
                 (t/wait-for! srv channel {:signal? true})
-                (is (= :babashka.tmux/pane-not-found (:type (deref job 5000 :timeout))))
+                (is (= :clj-tmux.core/pane-not-found (:type (deref job 5000 :timeout))))
                 (is (= "before" (t/show-buffer srv {:name "check"}))))))
-          (is (= :babashka.tmux/timeout
+          (is (= :clj-tmux.core/timeout
                  (:type (failure #(t/if-shell! srv p {:cmd ["sleep" "1"] :timeout-ms 25}
                                                (show "done")))))))
         (c/with-connection [observer srv {:session s :read-only? true}]
-          (is (= :babashka.tmux/read-only-client
+          (is (= :clj-tmux.core/read-only-client
                  (:type (failure #(t/if-shell! (c/server observer) p {:shell "true"} query))))))
         (finally (fs/delete-tree root))))))
 
@@ -114,11 +114,11 @@
     (doseq [opts [nil "true" (t/fmt "1") {} {:shell (t/fmt "true")} {:cmd ["true"] :shell "true"}
                   {:cmd []} {:cmd ["echo" "\u0000"]} {:shell "true" :cwd "relative"}
                   {:shell "true" :include-stderr? true} {:shell "true" :background? true}]]
-      (is (= :babashka.tmux/invalid-argument (:type (failure #(t/if-shell! {} "%0" opts ok))))))
-    (is (= :babashka.tmux/invalid-target (:type (failure #(t/if-shell! {} "@1" {:shell "true"} ok)))))
-    (is (= :babashka.tmux/invalid-argument (:type (failure #(t/if-shell! {} "%0" {:shell "true"} ok [])))))
+      (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/if-shell! {} "%0" opts ok))))))
+    (is (= :clj-tmux.core/invalid-target (:type (failure #(t/if-shell! {} "@1" {:shell "true"} ok)))))
+    (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/if-shell! {} "%0" {:shell "true"} ok [])))))
     (with-redefs [t/list-commands (constantly [])]
-      (is (= :babashka.tmux/unsupported (:type (failure #(t/if-shell! {} "%0" {:shell "true"} ok))))))))
+      (is (= :clj-tmux.core/unsupported (:type (failure #(t/if-shell! {} "%0" {:shell "true"} ok))))))))
 
 (deftest conditional-control-replies
   (t/with-temp-server [srv]
@@ -135,17 +135,17 @@
                                   3 (c/command! conn (show (str n)))))))
                           (range 16))]
           (is (= (mapv #(str % "\n") (range 16)) (mapv deref calls)))
-          (is (= :babashka.tmux/error (:type (failure #(c/command! conn ["if" "-F" "1" "unknown-command"])))))
+          (is (= :clj-tmux.core/error (:type (failure #(c/command! conn ["if" "-F" "1" "unknown-command"])))))
           (is (= p (t/query server p "#{pane_id}"))))))))
 
 (deftest conditional-validation
   (let [ok (show "ok")]
     (doseq [branch [nil [] [1] [""] "kill-pane" ["display-message" "a\nb"] ["x\u0000"]]]
-      (is (= :babashka.tmux/invalid-argument (:type (failure #(t/if-format! {} "%0" (t/fmt "1") branch))))))
+      (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/if-format! {} "%0" (t/fmt "1") branch))))))
     (doseq [condition [nil "1" (t/fmt "x\ny") (t/fmt "x\u0000")]]
-      (is (= :babashka.tmux/invalid-argument (:type (failure #(t/if-format! {} "%0" condition ok))))))
-    (is (= :babashka.tmux/invalid-argument (:type (failure #(t/if-format! {} "%0" (t/fmt "1") ok [])))))
+      (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/if-format! {} "%0" condition ok))))))
+    (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/if-format! {} "%0" (t/fmt "1") ok [])))))
     (doseq [target [nil "" "%01" "$0:@0.%999" "#{pane_id}"]]
-      (is (= :babashka.tmux/invalid-target (:type (failure #(t/if-format! {} target (t/fmt "1") ok))))))
+      (is (= :clj-tmux.core/invalid-target (:type (failure #(t/if-format! {} target (t/fmt "1") ok))))))
     (with-redefs [t/list-commands (constantly [{:name "if-shell" :usage "[-t target-pane]"}])]
-      (is (= :babashka.tmux/unsupported (:type (failure #(t/if-format! {} "%0" (t/fmt "1") ok))))))))
+      (is (= :clj-tmux.core/unsupported (:type (failure #(t/if-format! {} "%0" (t/fmt "1") ok))))))))

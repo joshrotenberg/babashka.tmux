@@ -218,7 +218,7 @@
     (instance? java.util.regex.Pattern rule) (re-find rule text)
     (string? rule) (when (str/includes? text rule) rule)
     (fn? rule) (rule text)
-    :else (throw (ex-info "A rule is a regex, string or function" {:type :babashka.tmux/invalid-argument :rule rule}))))
+    :else (throw (ex-info "A rule is a regex, string or function" {:type :clj-tmux.core/invalid-argument :rule rule}))))
 
 (defn matcher
   "Test named `rules` against each `:screen` text. A rule is a regex, a
@@ -329,7 +329,7 @@
 
 (defn await
   "Block until `(pred (state watcher k))` is truthy and return that state.
-  Throws `ex-info` with `:type :babashka.tmux.io/timeout` after
+  Throws `ex-info` with `:type :clj-tmux.io/timeout` after
   `:timeout-ms` (default 10000)."
   ([watcher k pred] (await watcher k pred nil))
   ([watcher k pred {:keys [timeout-ms] :or {timeout-ms 10000}}]
@@ -342,7 +342,7 @@
        (let [v (deref p timeout-ms ::timeout)]
          (if (= ::timeout v)
            (throw (ex-info (str "Timed out after " timeout-ms " ms waiting on handler " k)
-                           {:type :babashka.tmux.io/timeout :handler k :state (state watcher k)}))
+                           {:type :clj-tmux.io/timeout :handler k :state (state watcher k)}))
            v))
        (finally (remove-watch (:states watcher) id))))))
 
@@ -359,7 +359,7 @@
        (let [v (deref p timeout-ms ::timeout)]
          (if (= ::timeout v)
            (throw (ex-info (str "Timed out after " timeout-ms " ms waiting for an event from " k)
-                           {:type :babashka.tmux.io/timeout :handler k}))
+                           {:type :clj-tmux.io/timeout :handler k}))
            v))
        (finally (swap! (:listeners watcher) dissoc id))))))
 
@@ -427,7 +427,7 @@
                              text))]
       (if bad
         (throw (ex-info (format "Text contains control character 0x%02x" (int bad))
-                        {:type :babashka.tmux/invalid-argument :status :not-sent :char (int bad)}))
+                        {:type :clj-tmux.core/invalid-argument :status :not-sent :char (int bad)}))
         (strategy server pane text)))))
 
 (defn- wait-until [f timeout-ms interval-ms]

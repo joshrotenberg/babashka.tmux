@@ -27,14 +27,14 @@
 (deftest subscription-validation
   (with-redefs [t/supports-flag? (constantly false)]
     (doseq [name [nil :test "" "two words" "x::injected" "line\nbreak"]]
-      (is (= :babashka.tmux.control/invalid-subscription (error-type #(c/subscribe! {} name "x"))))
-      (is (= :babashka.tmux.control/invalid-subscription (error-type #(c/unsubscribe! {} name)))))
+      (is (= :clj-tmux.control/invalid-subscription (error-type #(c/subscribe! {} name "x"))))
+      (is (= :clj-tmux.control/invalid-subscription (error-type #(c/unsubscribe! {} name)))))
     (doseq [target [nil :pane "$0" "%1:format" "@1extra"]]
-      (is (= :babashka.tmux.control/invalid-subscription (error-type #(c/subscribe! {} "x" target "fmt")))))
+      (is (= :clj-tmux.control/invalid-subscription (error-type #(c/subscribe! {} "x" target "fmt")))))
     (doseq [format [nil "a\nb" "a\rb" "a\u0000b"]]
-      (is (= :babashka.tmux.control/invalid-subscription (error-type #(c/subscribe! {} "x" format)))))
-    (is (= :babashka.tmux.control/unsupported (error-type #(c/subscribe! {} "x" "fmt"))))
-    (is (= :babashka.tmux.control/unsupported (error-type #(c/unsubscribe! {} "x"))))))
+      (is (= :clj-tmux.control/invalid-subscription (error-type #(c/subscribe! {} "x" format)))))
+    (is (= :clj-tmux.control/unsupported (error-type #(c/subscribe! {} "x" "fmt"))))
+    (is (= :clj-tmux.control/unsupported (error-type #(c/unsubscribe! {} "x"))))))
 
 (defn- record-changes! [conn]
   (let [changes (atom [])]

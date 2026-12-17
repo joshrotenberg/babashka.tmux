@@ -18,12 +18,12 @@
   (with-redefs [t/server-info (fn [_] (throw (AssertionError. "Unexpected server lookup")))]
     (let [env {"TMUX" "/tmp/unused,123,0" "TMUX_PANE" "%0" "OTHER" "private"}]
       (doseq [k ["TMUX" "TMUX_PANE"]]
-        (is (= {:type :babashka.tmux/missing-env :variable k} (error-data (dissoc env k)))))
+        (is (= {:type :clj-tmux.core/missing-env :variable k} (error-data (dissoc env k)))))
       (doseq [[k values] {"TMUX" ["" "default" ",123,0" "/s,0,1" "/s,1," "/s,abc,0" "/s,9,2x"
                                   "/s,999999999999999999999,0" "/s,1,2147483648" "/s\u0000x,2,3" 8]
                           "TMUX_PANE" ["" "0" "%" "%-1" "%1.0" "%0 " "%1\n" "%00" "%4294967296" false]}
               value values]
-        (is (= {:type :babashka.tmux/invalid-env :variable k} (error-data (assoc env k value))))))))
+        (is (= {:type :clj-tmux.core/invalid-env :variable k} (error-data (assoc env k value))))))))
 
 (deftest process-environment-test
   (testing "a process running inside a real pane on a socket with commas"
@@ -90,16 +90,16 @@
       (is (true? (:dead? (t/locate env)))))
     (testing "a vanished pane never resolves to another pane"
       (t/kill-pane! *server* q)
-      (is (= {:type :babashka.tmux/pane-not-found :pane-id q} (error-data env))))))
+      (is (= {:type :clj-tmux.core/pane-not-found :pane-id q} (error-data env))))))
 
 (deftest restart-test
   (let [ids (u/session!)
         env (launch-env ids)]
     (t/kill-server! *server*)
-    (is (= :babashka.tmux/no-server (:type (error-data env))))
+    (is (= :clj-tmux.core/no-server (:type (error-data env))))
     (is (false? (t/server-running? *server*)))
     (let [replacement (u/session!)]
       (is (= (:pane-id ids) (:pane-id replacement)))
       (with-redefs [t/list-sessions (fn [_] (throw (AssertionError. "Read replacement sessions")))]
-        (is (= :babashka.tmux/server-changed (:type (error-data env)))))
+        (is (= :clj-tmux.core/server-changed (:type (error-data env)))))
       (is (= (:pane-id replacement) (:pane-id (t/locate (launch-env replacement))))))))

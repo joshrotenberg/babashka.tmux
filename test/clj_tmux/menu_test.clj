@@ -52,7 +52,7 @@
               (t/detach-client! srv {:client client})
               (is (u/eventually #(empty? (t/list-clients srv {:target b}))))
               (is (nil? (deref result 3000 :timeout)))
-              (is (= :babashka.tmux/client-not-found (:type (failure #(t/display-menu! server client items)))))
+              (is (= :clj-tmux.core/client-not-found (:type (failure #(t/display-menu! server client items)))))
               (is (= "before" (t/show-buffer srv {:name "picked"})))
               (is (= "sender" (t/query server a "#{session_name}"))))))))))
 
@@ -62,9 +62,9 @@
                    [(assoc item :label "bad\nlabel")] [(assoc item :command [])]
                    [(assoc item :command "select-pane")] [(assoc item :command ["bad\u0000"])]
                    [item (assoc item :command ["set-buffer" "a\nb"])]]]
-      (is (= :babashka.tmux/invalid-argument (:type (failure #(t/display-menu! {} "term" items))))))
+      (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/display-menu! {} "term" items))))))
     (with-redefs [t/list-clients (constantly [{:name "c" :control-mode "1"}
                                              {:name "term" :tty "term" :pane-id "%0"}])
                   t/list-commands (constantly [{:name "display-menu" :usage "[-t target-pane]"}])]
-      (is (= :babashka.tmux/invalid-target (:type (failure #(t/display-menu! {} "c" [item])))))
-      (is (= :babashka.tmux/unsupported (:type (failure #(t/display-menu! {} "term" [item]))))))))
+      (is (= :clj-tmux.core/invalid-target (:type (failure #(t/display-menu! {} "c" [item])))))
+      (is (= :clj-tmux.core/unsupported (:type (failure #(t/display-menu! {} "term" [item]))))))))

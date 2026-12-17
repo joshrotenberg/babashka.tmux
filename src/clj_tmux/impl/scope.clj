@@ -40,16 +40,16 @@
       (cond
         (not (p/alive? proc))
         (throw (ex-info "Temporary tmux server exited before startup"
-                        {:type :babashka.tmux.impl.scope/startup-failed :err (:err (deref proc 1000 nil))}))
+                        {:type :clj-tmux.impl.scope/startup-failed :err (:err (deref proc 1000 nil))}))
 
         (>= (System/nanoTime) deadline)
-        (throw (ex-info "Timed out starting temporary tmux server" {:type :babashka.tmux.impl.scope/startup-timeout}))
+        (throw (ex-info "Timed out starting temporary tmux server" {:type :clj-tmux.impl.scope/startup-timeout}))
 
         :else
         (if-let [pid (when @socket-key (probe-pid server))]
           (when-not (= pid (.pid ^Process (:proc proc)))
             (vreset! socket-key nil)
-            (throw (ex-info "Unexpected server on temporary socket" {:type :babashka.tmux.impl.scope/server-changed})))
+            (throw (ex-info "Unexpected server on temporary socket" {:type :clj-tmux.impl.scope/server-changed})))
           (do (Thread/sleep 10) (recur)))))))
 
 (defn- stop-server! [proc]
@@ -61,7 +61,7 @@
       (when-not (.waitFor child 2000 TimeUnit/MILLISECONDS)
         (.destroyForcibly child)
         (when-not (.waitFor child 2000 TimeUnit/MILLISECONDS)
-          (throw (ex-info "Temporary tmux server did not stop" {:type :babashka.tmux.impl.scope/shutdown-timeout})))))))
+          (throw (ex-info "Temporary tmux server did not stop" {:type :clj-tmux.impl.scope/shutdown-timeout})))))))
 
 (defn- remove-empty-dir! [dir]
   ;; Leave any replacement socket or unrelated files in place.
@@ -76,7 +76,7 @@
   (when (or (not (map? opts)) (seq (remove #{:tmux :config} (keys opts)))
             (nil? (get opts :config "/dev/null")))
     (throw (ex-info "Expected only :tmux and a non-nil :config for a temporary server"
-                    {:type :babashka.tmux.impl.scope/invalid-options})))
+                    {:type :clj-tmux.impl.scope/invalid-options})))
   (let [dir (fs/create-temp-dir {:dir "/tmp" :prefix "bbtmux-" :posix-file-permissions "rwx------"})
         path (str (fs/path dir "server"))
         pin (fs/path dir "original")
@@ -93,7 +93,7 @@
               ;; Comparing a saved inode alone would allow immediate reuse.
               (fs/create-link pin path)
               (when-not (= @socket-key (impl/file-key pin))
-                (throw (ex-info "Temporary socket changed during setup" {:type :babashka.tmux.impl.scope/server-changed})))
+                (throw (ex-info "Temporary socket changed during setup" {:type :clj-tmux.impl.scope/server-changed})))
               (f server))
             (fn []
               (stop-server! proc)

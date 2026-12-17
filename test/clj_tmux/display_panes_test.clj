@@ -49,25 +49,25 @@
               (is (u/eventually visible?))
               (t/detach-client! srv {:client client})
               (is (u/eventually #(empty? (t/list-clients srv {:target b}))))
-              (is (= :babashka.tmux/client-not-found (:type (failure #(t/display-panes! server client)))))
+              (is (= :clj-tmux.core/client-not-found (:type (failure #(t/display-panes! server client)))))
               (is (u/eventually #(false? (:in-mode? (t/pane server p)))))
               (is (= p (active))))))))))
 
 (deftest picker-validation
   (doseq [duration [0 -1 1.5 "50" 2147483648]]
-    (is (= :babashka.tmux/invalid-argument
+    (is (= :clj-tmux.core/invalid-argument
            (:type (failure #(t/display-panes! {} "client" {:duration-ms duration}))))))
   (t/with-temp-server [srv]
     (let [{s :session-id} (t/new-session! srv {:cmd ["cat"]})]
       (c/with-connection [conn srv {:session s}]
         (let [client (:name (first (t/list-clients srv)))]
-          (is (= :babashka.tmux/invalid-target (:type (failure #(t/display-panes! (c/server conn) client)))))))
+          (is (= :clj-tmux.core/invalid-target (:type (failure #(t/display-panes! (c/server conn) client)))))))
       (with-redefs [t/list-clients (constantly [{:name "term" :tty "term" :readonly? true}])]
-        (is (= :babashka.tmux/read-only-client (:type (failure #(t/display-panes! srv "term"))))))
+        (is (= :clj-tmux.core/read-only-client (:type (failure #(t/display-panes! srv "term"))))))
       (with-redefs [t/list-clients (constantly [{:name "term" :tty "term"}])]
         (with-redefs [t/list-commands (constantly [{:name "display-panes" :usage "[-t target-pane]"}])]
-          (is (= :babashka.tmux/invalid-target (:type (failure #(t/display-panes! srv "term"))))))
+          (is (= :clj-tmux.core/invalid-target (:type (failure #(t/display-panes! srv "term"))))))
         (doseq [usage ["[-t target]" "[-t target-client]" "[-b] [-t target-client]"]]
           (with-redefs [t/list-commands (constantly [{:name "display-panes" :usage usage}])]
-            (is (= :babashka.tmux/unsupported
+            (is (= :clj-tmux.core/unsupported
                    (:type (failure #(t/display-panes! srv "term" {:duration-ms 1000})))))))))))

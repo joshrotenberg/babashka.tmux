@@ -90,7 +90,7 @@ preserves the original cause and error type when available. For example,
 if command 1 fails in a three-command batch, `ex-data` might include
 
 ```clojure
-{:type :babashka.tmux/error
+{:type :clj-tmux.core/error
  :index 1
  :status :failed
  :completed [{:index 0 :out "ok\n"}]
@@ -114,7 +114,7 @@ from the error data, but command arguments and output may contain secrets.
 ## Argument handling
 
 - The driver rejects NUL in command arguments, global tmux options and
-  attach targets with `:type :babashka.tmux/invalid-argument`. Both `tmux!`
+  attach targets with `:type :clj-tmux.core/invalid-argument`. Both `tmux!`
   and `control/command!` check the entire argument list for NUL before
   sending the first command. Other errors can still leave earlier commands
   in effect.

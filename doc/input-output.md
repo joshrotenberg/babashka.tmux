@@ -42,8 +42,8 @@ Both names are literal, nonempty strings. Use a new name without
 backslashes or control characters for compatibility across tmux versions.
 Renaming an existing buffer to itself leaves it unchanged.
 
-A missing source raises `:babashka.tmux/buffer-not-found`. An occupied
-destination raises `:babashka.tmux/buffer-exists` unless you pass
+A missing source raises `:clj-tmux.core/buffer-not-found`. An occupied
+destination raises `:clj-tmux.core/buffer-exists` unless you pass
 `{:replace? true}` as the last argument. Coordinate concurrent writers
 to the same names. Another client can create a buffer between the name
 check and the rename, and tmux will overwrite it.
@@ -82,9 +82,9 @@ The call returns `nil` when tmux accepts the request. The client can detach
 between the check and delivery.
 
 The wrapper checks for `send-keys -K -c` and rejects a missing or read-only
-client. Those errors have types `:babashka.tmux/unsupported`,
-`:babashka.tmux/client-not-found` and `:babashka.tmux/read-only-client`.
-Passing `:client` to the pane API raises `:babashka.tmux/invalid-target`.
+client. Those errors have types `:clj-tmux.core/unsupported`,
+`:clj-tmux.core/client-not-found` and `:clj-tmux.core/read-only-client`.
+Passing `:client` to the pane API raises `:clj-tmux.core/invalid-target`.
 Raw tmux can silently ignore an absent client. On 3.8, bindings sent over a
 different control client can expand `#{client_name}` against the sender.
 The wrapper uses a separate subprocess for delivery on all versions.
@@ -143,7 +143,7 @@ built-in handlers forward what they receive.
 
 **Watchers** handle events in order on one thread. Read handler state with
 `state`, block on it with `await`, or wait for an event with `next-event`.
-Both throw `ex-info` with `:type :babashka.tmux.io/timeout`.
+Both throw `ex-info` with `:type :clj-tmux.io/timeout`.
 
 **Input strategies** are `(fn [server pane text] result)`, called by `send!`.
 

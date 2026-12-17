@@ -42,7 +42,7 @@ maps. A closed control connection still raises a connection error.
 
 The driver makes at most six calls, checking server identity before and
 after the list reads. A changed identity, a lost target, a broken reference
-or conflicting object counts raise `:babashka.tmux/inconsistent-snapshot`
+or conflicting object counts raise `:clj-tmux.core/inconsistent-snapshot`
 with a `:reason`. On that error, take a fresh snapshot before comparing
 server state.
 The reads are not atomic. Focus, names or sizes can change between calls
@@ -95,7 +95,7 @@ the order in which commands ran.
   Its `:before` and `:after` hold server identities and it has no `:id`.
   Rebuild your view from the new snapshot. IDs can repeat across servers.
 - Keep the last good snapshot when a read fails or the comparison raises
-  `:babashka.tmux/inconsistent-snapshot`. After a disconnect, reconnect or
+  `:clj-tmux.core/inconsistent-snapshot`. After a disconnect, reconnect or
   read through the subprocess API and compare again. Only pass `nil` when
   the server was confirmed absent. Losing a control client leaves the
   server's status unknown.

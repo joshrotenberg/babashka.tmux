@@ -3,7 +3,7 @@
 
 (defn inconsistent! [reason data]
   (throw (ex-info (str "Inconsistent tmux snapshot: " (name reason))
-                  (assoc data :type :babashka.tmux/inconsistent-snapshot :reason reason))))
+                  (assoc data :type :clj-tmux.core/inconsistent-snapshot :reason reason))))
 
 (defn- window-link [{:keys [session-id index id active?]}]
   [[session-id index] {:session-id session-id :index index :window-id id :active? active?}])

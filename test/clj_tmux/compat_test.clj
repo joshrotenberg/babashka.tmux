@@ -39,9 +39,9 @@
                      (finally (life/stop! watcher))))
                  client)]
       (is (not (control/open? conn)))
-      (is (= ::old-control/closed
+      (is (= :clj-tmux.control/closed
              (try (control/command! conn ["list-sessions"])
                   (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))
-      (is (= ::old/invalid-argument
+      (is (= :clj-tmux.core/invalid-argument
              (try (tmux/tmux! srv "set-buffer" "a\u0000b")
                   (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))))

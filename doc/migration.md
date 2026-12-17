@@ -44,11 +44,21 @@ macros. They share the same implementation and can use the same server
 maps, connections and watchers. No removal date is scheduled. Removing
 these entry points would require an announced breaking release.
 
-**Keep error keywords unchanged.** For example, if you switch the
-`control` alias to `clj-tmux.control`, replace `::control/closed` with
-`:babashka.tmux.control/closed`. Auto-resolved keywords change when
-their alias changes. The library still returns the original literal
-keywords so existing error handlers keep working.
+**Update error keywords.** Error `:type` keywords now use the `clj-tmux`
+namespaces, including when you call through the `babashka.tmux`
+namespaces. Replace the prefix in your error handlers:
+
+| Previous | Current |
+| --- | --- |
+| `:babashka.tmux/...` | `:clj-tmux.core/...` |
+| `:babashka.tmux.control/...` | `:clj-tmux.control/...` |
+| `:babashka.tmux.io/...` | `:clj-tmux.io/...` |
+| `:babashka.tmux.lifecycle/...` | `:clj-tmux.lifecycle/...` |
+| `:babashka.tmux.impl.scope/...` | `:clj-tmux.impl.scope/...` |
+
+The names after the slash are unchanged. Auto-resolved keywords such as
+`::tmux/error` match when the alias points to the matching `clj-tmux`
+namespace. See the [error types](errors.md#error-types).
 
 The implementation files live under `src/clj_tmux/`. The `impl`
 namespaces, internal records and test helpers are private. Code that

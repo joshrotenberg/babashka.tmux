@@ -140,7 +140,7 @@
         invalid? (fn [f]
                    (try (f) false
                         (catch clojure.lang.ExceptionInfo e
-                          (= :babashka.tmux/invalid-argument (:type (ex-data e))))))]
+                          (= :clj-tmux.core/invalid-argument (:type (ex-data e))))))]
     (testing "global options and attach targets"
       (is (invalid? #(t/list-sessions (assoc *server* :config bad))))
       (is (invalid? #(c/connect *server* {:session bad})))
@@ -168,7 +168,7 @@
                     (t/wait-for! *server* channel {:signal? true})))))
      (let [e (try (t/wait-for! srv "unsignalled" {:timeout-ms 100})
                   (catch clojure.lang.ExceptionInfo e e))]
-       (is (= :babashka.tmux/timeout (:type (ex-data e))))
+       (is (= :clj-tmux.core/timeout (:type (ex-data e))))
        (is (= 100 (:timeout-ms (ex-data e)))))
      (is (thrown? clojure.lang.ExceptionInfo (t/tmux! srv {:timeout-ms -1} "kill-server")))
      (is (= pane-id (t/query srv pane-id "#{pane_id}"))))))

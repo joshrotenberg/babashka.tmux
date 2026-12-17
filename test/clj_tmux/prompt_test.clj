@@ -46,18 +46,18 @@
               (is (u/screen-contains? outer term "Leaving"))
               (t/detach-client! srv {:client client})
               (is (nil? (deref result 4000 :timeout)))
-              (is (= :babashka.tmux/client-not-found (:type (failure #(t/command-prompt! server client label)))))
+              (is (= :clj-tmux.core/client-not-found (:type (failure #(t/command-prompt! server client label)))))
               (is (= "sender" (t/query server a "#{session_name}"))))))))))
 
 (deftest prompt-validation
   (doseq [[label initial] [["" ""] ["bad\nlabel" ""] [(t/fmt "name") ""]
                            ["name" nil] ["name" "bad\rinput"] ["name" "\u0000"]]]
-    (is (= :babashka.tmux/invalid-argument
+    (is (= :clj-tmux.core/invalid-argument
            (:type (failure #(t/command-prompt! {} "term" label {:initial initial}))))))
   (with-redefs [t/list-clients (constantly [{:name "c" :control-mode "1"}
                                            {:name "r" :tty "r" :readonly? true}
                                            {:name "term" :tty "term"}])
                 t/list-commands (constantly [{:name "command-prompt" :usage "[-t target-client]"}])]
-    (is (= :babashka.tmux/invalid-target (:type (failure #(t/command-prompt! {} "c" "Name")))))
-    (is (= :babashka.tmux/read-only-client (:type (failure #(t/command-prompt! {} "r" "Name")))))
-    (is (= :babashka.tmux/unsupported (:type (failure #(t/command-prompt! {} "term" "Name")))))))
+    (is (= :clj-tmux.core/invalid-target (:type (failure #(t/command-prompt! {} "c" "Name")))))
+    (is (= :clj-tmux.core/read-only-client (:type (failure #(t/command-prompt! {} "r" "Name")))))
+    (is (= :clj-tmux.core/unsupported (:type (failure #(t/command-prompt! {} "term" "Name")))))))

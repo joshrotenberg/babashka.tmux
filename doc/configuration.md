@@ -64,7 +64,7 @@ before running the command and exits with status 1 if that fails. Native
 `:out` is tmux's text output. tmux adds a newline to an unterminated
 line. It discards stderr by default. Set `:include-stderr? true` to merge
 stderr into `:out` on 3.7c and 3.8. This requires `run-shell -E` and raises
-`:babashka.tmux/unsupported` on 3.5a. A failed job returns its status in
+`:clj-tmux.core/unsupported` on 3.5a. A failed job returns its status in
 `:exit` and tmux appends a diagnostic that can include the entire command.
 Avoid secrets in command arguments and logs.
 
@@ -101,7 +101,7 @@ branches default to the requested pane. An explicit branch target wins.
 
 The call returns the selected command's stdout and throws on tmux errors.
 Omit the last vector to do nothing and return `""` on false. A missing
-pane raises `:babashka.tmux/pane-not-found`. The driver checks the pane
+pane raises `:clj-tmux.core/pane-not-found`. The driver checks the pane
 ID inside tmux because a missing target can otherwise select the active
 pane. A dedicated client runs the conditional, so client-specific formats
 can differ from those on an attached control connection.
@@ -135,7 +135,7 @@ Errors from the selected tmux command throw.
 
 The driver checks the exact pane ID before starting the test and again
 before running a branch. If the pane disappears while the test runs,
-the branch raises `:babashka.tmux/pane-not-found` instead of acting on
+the branch raises `:clj-tmux.core/pane-not-found` instead of acting on
 the active pane. The test may already have had side effects. A
 `:timeout-ms` override limits the wait and cannot guarantee cancellation.
 The call waits for completion on a separate client. Use a Clojure `future`
