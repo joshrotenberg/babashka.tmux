@@ -1,5 +1,5 @@
 (ns build
-  "Build the clj-tmux jar and publish a tested artifact. See RELEASING.md."
+  "Build the clj-tmux jar and publish a tested artifact. See doc/releasing.md."
   (:require [clojure.string :as str]
             [clojure.tools.build.api :as b]
             [deps-deploy.deps-deploy :as dd]))
