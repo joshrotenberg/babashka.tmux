@@ -6,10 +6,10 @@
             [clojure.test :refer [deftest is testing]]))
 
 (defn- inventory []
-  (for [line (str/split-lines (slurp "COMMANDS.md"))
+  (for [line (str/split-lines (slurp "doc/command-inventory.md"))
         :when (str/starts-with? line "| `")
         :let [[_ command wrappers flags]
-              (re-matches #"\| `([a-z-]+)` \| ([^|]+) \| (?:`([a-zA-Z0-9]+)`|—) \|" line)]]
+              (re-matches #"\| `([a-z-]+)` \| ([^|]+) \| (?:`([a-zA-Z0-9]+)`|none) \|" line)]]
     (do
       (is command (str "Malformed command row " line))
       [command {:functions (when-not (= wrappers "raw")

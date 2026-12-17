@@ -1,0 +1,16 @@
+{:cljdoc.doc/tree
+ [["Readme" {:file "README.md"}]
+  ["Changelog" {:file "CHANGELOG.md"}]
+  ["Servers and targets" {:file "doc/servers.md"}]
+  ["Sessions, windows and panes" {:file "doc/layout.md"}]
+  ["Input and output" {:file "doc/input-output.md"}]
+  ["Control mode" {:file "doc/control-mode.md"}]
+  ["Server snapshots" {:file "doc/snapshots.md"}]
+  ["Prompts, menus and popups" {:file "doc/terminal-ui.md"}]
+  ["Options, hooks and server jobs" {:file "doc/configuration.md"}]
+  ["Formats and raw commands" {:file "doc/formats-and-commands.md"}]
+  ["Errors" {:file "doc/errors.md"}]
+  ["Command inventory" {:file "doc/command-inventory.md"}]
+  ["Migrating from babashka.tmux" {:file "doc/migration.md"}]
+  ["Development" {:file "doc/development.md"}]
+  ["Releasing" {:file "doc/releasing.md"}]]}

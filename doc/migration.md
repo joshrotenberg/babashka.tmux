@@ -1,14 +1,13 @@
 # Migrating to clj-tmux
 
-The project is now [joshrotenberg/clj-tmux](https://github.com/joshrotenberg/clj-tmux).
-The same library runs on Babashka and JVM Clojure. The public API uses a
-project-specific prefix to reduce the chance of a classpath collision
-with another library that supplies `tmux/core.clj`.
+The library was named `babashka.tmux`. It is now
+[clj-tmux](https://github.com/joshrotenberg/clj-tmux), with the same code
+running on Babashka and JVM Clojure. Existing require forms still work.
 
-## Update the Git dependency
+## Update the dependency
 
 In `bb.edn` or `deps.edn`, replace the old dependency with the
-[installation example](README.md#install). Use a commit containing the
+[installation example](../README.md#install). Use a commit containing the
 new namespaces. Keep one entry for the library in the dependency graph.
 
 | Setting | Previous | Current |
@@ -61,37 +60,13 @@ before the namespace migration,
 [`998be821fc14619202fc72088d422371b884edd9`](https://github.com/joshrotenberg/clj-tmux/commit/998be821fc14619202fc72088d422371b884edd9).
 The new Git URL works with that revision too.
 
-## Verify a downstream consumer
+## Check changed behavior
 
-Run these commands from the checkout root with tmux on `PATH` and Java
-installed. The consumer uses `:local/root` and its own dependency file.
-
-```sh
-cd test/consumer
-bb --config deps.edn smoke.clj
-bb clojure -M smoke.clj
-```
-
-The consumer mixes all four namespace pairs on one private server,
-sends input over control mode, checks a lifecycle snapshot and verifies
-the closed-connection error. CI runs it on both runtimes with tmux 3.8.
-To check a Git revision from outside the checkout, copy `smoke.clj` to
-an empty directory, use the [Git dependency](README.md#install) in
-`deps.edn` there and run the same two commands.
-
-## Name checks on 2026-12-14
-
-- [GitHub repository search](https://github.com/search?q=clj-tmux+in%3Aname&type=repositories)
-  returned `shadow-cljs-tmux` projects and no exact `clj-tmux` match.
-  Searches for Clojure namespace declarations for the six candidate names
-  above found no exact match. Related code includes
-  [`libtmux.core`](https://github.com/libtmux/libtmux-java/blob/ac70752fbb8728c8b5c3ddcb2f4660279e4c59db/libtmux-clojure/src/main/clojure/libtmux/core.clj)
-  and [`libtmux.control`](https://github.com/libtmux/libtmux-java/blob/ac70752fbb8728c8b5c3ddcb2f4660279e4c59db/libtmux-clojure/src/main/clojure/libtmux/control.clj).
-- [Clojars](https://clojars.org/search?q=tmux) lists `io.github.hive-agi/hive-tmux`
-  and `speclj-tmux`. Searches for `clj-tmux` on [Clojars](https://clojars.org/search?q=clj-tmux)
-  and [Maven Central](https://search.maven.org/solrsearch/select?q=a%3A%22clj-tmux%22&wt=json)
-  returned no matches. Neither registry returned metadata for the proposed
-  `io.github.joshrotenberg/clj-tmux` coordinate.
-
-These searches cover indexed public results only. The installation
-example uses a Git dependency. No registry publication is required.
+- Names, pane titles and save paths are literal. If you relied on implicit
+  format expansion, wrap each expression in `tmux/fmt`. Remove any manual
+  doubling of hashes from literal values. See
+  [literal text and tmux formats](formats-and-commands.md#literal-text-and-tmux-formats).
+- `pane-identity` includes the pid of the pane's process. Save identities
+  again, since `same-pane?` returns false for older ones.
+- `has-session?` throws when the connection fails. It returns false only
+  for a missing session or server.

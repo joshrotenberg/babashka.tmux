@@ -19,14 +19,16 @@ The initial version is set to `0.1.0`. The starting value `0.0.0` in
   a maintainer push to trigger CI.
 - Check that the release PR can get the approvals required by the
   branch rules. Review the first changelog for important changes that
-  predate conventional commit titles, including the [rename](NAMING.md).
+  predate conventional commit titles, including the [rename](migration.md).
 
 ## Review and publish
 
 1. Squash PRs with conventional commit subjects. A push to `main` runs
-   [release-please](.github/workflows/release-please.yml). When there are
+   [release-please](../.github/workflows/release-please.yml). When there are
    releasable changes it opens or updates a release PR. Before 1.0,
    `fix:` and `feat:` bump the patch version and `feat!:` bumps the minor.
+   A later push to `main` can rebuild the release branch and discard edits
+   made there, including the PR description. Edit the notes last.
 2. Check the proposed version in `version.txt`, the release manifest and
    the README against the changelog. For the first release, remove the
    README's placeholder notice once the coordinate is updated. Confirm

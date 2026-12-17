@@ -29,7 +29,7 @@ jobs:
           if [[ "$HAS_DEPLOY_TOKEN" != true ]]; then
             echo "::warning::Configure CLOJARS_TOKEN before merging a release PR."
           fi
-      # Use a repository token for CI on release PRs. See RELEASING.md.
+      # Use a repository token for CI on release PRs. See doc/releasing.md.
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
