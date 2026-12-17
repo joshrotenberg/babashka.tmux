@@ -33,7 +33,7 @@ dependency above. `0.0.0` is an unpublished placeholder.
 
 <!-- x-release-please-start-version -->
 ```clojure
-{:deps {io.github.joshrotenberg/clj-tmux {:mvn/version "0.0.0"}}}
+{:deps {io.github.joshrotenberg/clj-tmux {:mvn/version "0.1.0"}}}
 ```
 <!-- x-release-please-end -->
 
