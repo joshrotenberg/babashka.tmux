@@ -13,7 +13,7 @@
   "Reject NUL before starting a process or sending any part of a command list."
   [argv]
   (when (some #(and (string? %) (str/includes? % "\u0000")) argv)
-    (throw (ex-info "tmux arguments cannot contain NUL" {:type :babashka.tmux/invalid-argument})))
+    (throw (ex-info "tmux arguments cannot contain NUL" {:type :clj-tmux.core/invalid-argument})))
   argv)
 
 (defn escape-arg
@@ -46,7 +46,7 @@
         s (if format? (:expression value) value)]
     (when-not (and (string? s) (not (str/blank? s)) (not (re-find #"\p{Cc}" s)))
       (throw (ex-info "Expected a nonempty single-line overlay string or format"
-                      {:type :babashka.tmux/invalid-argument})))
+                      {:type :clj-tmux.core/invalid-argument})))
     ;; tmux expands formats, then interprets style sequences. Emit
     ;; two hashes per literal hash for the second pass. Simply doubling
     ;; hashes changes meaning before '[' and in runs of adjacent hashes.
@@ -67,12 +67,12 @@
   directly."
   [{:keys [cmd shell]}]
   (when (and cmd shell)
-    (throw (ex-info "Pass :cmd or :shell, not both" {:type :babashka.tmux/invalid-argument :cmd cmd :shell shell})))
+    (throw (ex-info "Pass :cmd or :shell, not both" {:type :clj-tmux.core/invalid-argument :cmd cmd :shell shell})))
   (cond
     shell ["--" (str shell)]
     (nil? cmd) []
     (string? cmd) (throw (ex-info ":cmd must be a vector of strings; use :shell for a shell string"
-                                  {:type :babashka.tmux/invalid-argument :cmd cmd}))
+                                  {:type :clj-tmux.core/invalid-argument :cmd cmd}))
     (empty? cmd) []
     (= 1 (count cmd)) ["--" (shell-quote (first cmd))]
     :else (into ["--"] (map str) cmd)))
@@ -103,11 +103,11 @@
   (if-some [value (get env variable)]
     value
     (throw (ex-info (str "Missing " variable)
-                    {:type :babashka.tmux/missing-env :variable variable}))))
+                    {:type :clj-tmux.core/missing-env :variable variable}))))
 
 (defn- invalid-env! [variable]
   (throw (ex-info (str "Invalid " variable)
-                  {:type :babashka.tmux/invalid-env :variable variable})))
+                  {:type :clj-tmux.core/invalid-env :variable variable})))
 
 (defn parse-location-env
   "Parse only tmux's two environment entries. The socket path can contain
@@ -155,14 +155,14 @@
   (let [path (or socket-path (when socket-name (socket-name-path socket-name)))]
     (when (and path (> (count (.getBytes ^String path "UTF-8")) socket-path-limit))
       (throw (ex-info (str "tmux socket path is longer than " socket-path-limit " bytes: " path)
-                      {:type :babashka.tmux/socket-path-too-long
+                      {:type :clj-tmux.core/socket-path-too-long
                        :socket-path path})))))
 
 (defn server-args
   "Global tmux arguments for a server map."
   [{:keys [socket-name socket-path] :as server}]
   (when (and socket-name socket-path)
-    (throw (ex-info "Pass :socket-name or :socket-path, not both" {:type :babashka.tmux/invalid-argument :server server})))
+    (throw (ex-info "Pass :socket-name or :socket-path, not both" {:type :clj-tmux.core/invalid-argument :server server})))
   (let [config (if (contains? server :config)
                  (:config server)
                  (when (or socket-name socket-path) "/dev/null"))]
@@ -195,11 +195,11 @@
 
 (defn error-type [err]
   (if (no-server-error? err)
-    :babashka.tmux/no-server
-    :babashka.tmux/error))
+    :clj-tmux.core/no-server
+    :clj-tmux.core/error))
 
 (defn no-server? [ex]
-  (= :babashka.tmux/no-server (:type (ex-data ex))))
+  (= :clj-tmux.core/no-server (:type (ex-data ex))))
 
 ;;;; Running
 
@@ -230,7 +230,7 @@
   [[cmd & args]]
   (when-not (control-safe? (cons (str cmd) (map str args)))
     (throw (ex-info "Control mode arguments cannot contain LF, CR or NUL"
-                    {:type :babashka.tmux/invalid-argument :args (vec (cons cmd args))})))
+                    {:type :clj-tmux.core/invalid-argument :args (vec (cons cmd args))})))
   (str/join " " (cons (if (re-matches #"[a-z][a-z-]*" (str cmd)) cmd (quote-arg cmd))
                       (map quote-arg args))))
 
@@ -238,12 +238,12 @@
   (when-not (and (vector? command) (seq command) (every? string? command)
                  (not (str/blank? (first command))) (control-safe? command))
     (throw (ex-info "Expected one tmux command as a vector of single-line strings"
-                    {:type :babashka.tmux/invalid-argument})))
+                    {:type :clj-tmux.core/invalid-argument})))
   (command-line command))
 
 (defn check-timeout! [timeout-ms]
   (when-not (pos-int? timeout-ms)
-    (throw (ex-info ":timeout-ms must be a positive integer" {:type :babashka.tmux/invalid-argument :timeout-ms timeout-ms}))))
+    (throw (ex-info ":timeout-ms must be a positive integer" {:type :clj-tmux.core/invalid-argument :timeout-ms timeout-ms}))))
 
 (defn- run-process
   [server args {:keys [in escape? timeout-ms] :or {escape? true}}]
@@ -268,7 +268,7 @@
       ;; Only stop this client. The server may have already run the command.
       (.destroyForcibly ^Process (:proc proc))
       (throw (ex-info (str "Timed out after " timeout-ms " ms waiting for " (first args))
-                      {:type :babashka.tmux/timeout :cmd argv :timeout-ms timeout-ms})))
+                      {:type :clj-tmux.core/timeout :cmd argv :timeout-ms timeout-ms})))
     (if (zero? exit)
       out
       (throw (ex-info (str "tmux: " (str/trim (str err)))
@@ -339,7 +339,7 @@
 (defn- malformed! [reason data]
   ;; Do not include raw output. It may contain paths or user option values.
   (throw (ex-info "Malformed tmux format output"
-                  (assoc data :type :babashka.tmux/malformed-output :reason reason))))
+                  (assoc data :type :clj-tmux.core/malformed-output :reason reason))))
 
 (defn parse-records
   "Parse complete records from stdout, retaining newlines inside fields."
@@ -371,7 +371,7 @@
         unknown (when only (remove (set (map first spec)) only))]
     (when (seq unknown)
       (throw (ex-info (str "Unknown fields: " (str/join ", " unknown))
-                      {:type :babashka.tmux/invalid-argument
+                      {:type :clj-tmux.core/invalid-argument
                        :unknown (vec unknown) :known (mapv first spec)})))
     (-> (if only (filterv (comp only first) spec) (vec spec))
         (into (map (fn [[k f]] [k f :str])) extra))))

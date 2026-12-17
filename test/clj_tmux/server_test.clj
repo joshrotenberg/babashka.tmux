@@ -16,7 +16,7 @@
   (let [e (try (t/capture-pane *server* "%0") nil
                (catch clojure.lang.ExceptionInfo e e))]
     (is (t/no-server? e))
-    (is (= :babashka.tmux/no-server (:type (ex-data e))))
+    (is (= :clj-tmux.core/no-server (:type (ex-data e))))
     (is (= 1 (:exit (ex-data e))))
     (is (vector? (:cmd (ex-data e))))))
 
@@ -26,7 +26,7 @@
   (let [error (try (t/has-session? {:socket-path "/dev/null/socket"} "=work")
                    nil
                    (catch clojure.lang.ExceptionInfo e (ex-data e)))]
-    (is (= :babashka.tmux/error (:type error)))
+    (is (= :clj-tmux.core/error (:type error)))
     (is (= 1 (:exit error)))
     (is (seq (:err error)))))
 
@@ -58,7 +58,7 @@
   (testing "a socket path that is too long fails before running tmux"
     (let [e (try (t/list-sessions {:socket-path (apply str "/tmp/" (repeat 120 "a"))}) nil
                  (catch clojure.lang.ExceptionInfo e e))]
-      (is (= :babashka.tmux/socket-path-too-long (:type (ex-data e)))))))
+      (is (= :clj-tmux.core/socket-path-too-long (:type (ex-data e)))))))
 
 (deftest config-test
   (testing "servers on a socket start with an empty config"

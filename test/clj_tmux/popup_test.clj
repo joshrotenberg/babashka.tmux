@@ -68,18 +68,18 @@
                 (t/detach-client! srv {:client client})
                 (is (= {:exit 129} (deref result 3000 :timeout)))
                 (is (u/eventually #(empty? (t/list-clients srv {:target b}))))
-                (is (= :babashka.tmux/client-not-found (:type (failure #(t/display-popup! server client)))))
-                (is (= :babashka.tmux/client-not-found (:type (failure #(t/clear-overlay! server client))))))))
+                (is (= :clj-tmux.core/client-not-found (:type (failure #(t/display-popup! server client)))))
+                (is (= :clj-tmux.core/client-not-found (:type (failure #(t/clear-overlay! server client))))))))
           (finally (fs/delete-tree dir)))))))
 
 (deftest popup-validation
   (doseq [opts [{:cmd ["cat"] :shell "cat"} {:cmd "cat"} {:cmd []} {:cmd ["cat" nil]}
                 {:shell ""} {:shell "a\u0000b"} {:close-on :never} {:width 0} {:height "101%"}
                 {:env []} {:env {"x=y" "z"}} {:cwd false} {:title "line\nbreak"}]]
-    (is (= :babashka.tmux/invalid-argument (:type (failure #(t/display-popup! {} "term" opts))))))
+    (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/display-popup! {} "term" opts))))))
   (with-redefs [t/list-clients (constantly [{:name "c" :control-mode "1"}
                                            {:name "term" :tty "term" :pane-id "%0"}])
                 t/list-commands (constantly [{:name "display-popup" :usage "[-c target-client] [-t target-pane]"}])]
-    (is (= :babashka.tmux/invalid-target (:type (failure #(t/display-popup! {} "c")))))
+    (is (= :clj-tmux.core/invalid-target (:type (failure #(t/display-popup! {} "c")))))
     (is (= "-E" (:flag (failure #(t/display-popup! {} "term" {:close-on :success})))))
     (is (= "-C" (:flag (failure #(t/clear-overlay! {} "term")))))))

@@ -154,11 +154,11 @@ These failures throw `ex-info` with a distinct `:type`.
 
 | Type | Meaning |
 |---|---|
-| `:babashka.tmux/missing-env` | A required variable is absent. See `:variable`. |
-| `:babashka.tmux/invalid-env` | A variable has an invalid value. See `:variable`. |
-| `:babashka.tmux/no-server` | No server is listening at the recorded socket. |
-| `:babashka.tmux/server-changed` | The server PID differs from the one in `TMUX`. |
-| `:babashka.tmux/pane-not-found` | The original server is running but the pane is gone. |
+| `:clj-tmux.core/missing-env` | A required variable is absent. See `:variable`. |
+| `:clj-tmux.core/invalid-env` | A variable has an invalid value. See `:variable`. |
+| `:clj-tmux.core/no-server` | No server is listening at the recorded socket. |
+| `:clj-tmux.core/server-changed` | The server PID differs from the one in `TMUX`. |
+| `:clj-tmux.core/pane-not-found` | The original server is running but the pane is gone. |
 
 The PID check catches restarts that reuse pane IDs. `TMUX` contains no
 server start time, so an old environment cannot reveal reuse of both the

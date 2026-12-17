@@ -38,7 +38,7 @@
   ;; Only an independent server lookup can confirm absence after a
   ;; disconnect. Never turn an unavailable control read into a nil baseline.
   (or (tmux/snapshot (control/server conn))
-      (throw (ex-info "No snapshot from control connection" {:type :babashka.tmux.lifecycle/unavailable}))))
+      (throw (ex-info "No snapshot from control connection" {:type :clj-tmux.lifecycle/unavailable}))))
 
 (defn- refresh! [{:keys [conn status]} on-error]
   (let [before @status]
@@ -92,7 +92,7 @@
   ([conn] (watch conn {}))
   ([conn {:keys [interval-ms baseline] :as opts}]
    (when-not (or (nil? interval-ms) (pos-int? interval-ms))
-     (throw (ex-info "Expected a positive :interval-ms or nil" {:type :babashka.tmux/invalid-argument :interval-ms interval-ms})))
+     (throw (ex-info "Expected a positive :interval-ms or nil" {:type :clj-tmux.core/invalid-argument :interval-ms interval-ms})))
    (let [key (gensym "lifecycle")
          exit (promise)
          watcher {:conn conn :key key :exit exit :status (atom {})

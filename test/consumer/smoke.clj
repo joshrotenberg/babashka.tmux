@@ -37,7 +37,7 @@
               (finally (life/stop! watcher)))))
         (finally (control/close! conn)))
       ;; Callers can dispatch on the literal keyword even if aliases change.
-      (assert (= :babashka.tmux.control/closed
+      (assert (= :clj-tmux.control/closed
                  (try (control/command! conn ["list-sessions"])
                       (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))
     (finally

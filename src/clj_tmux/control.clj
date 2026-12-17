@@ -137,7 +137,7 @@
     (let [p (promise)]
       (locking pending
         (when-not (open? conn)
-          (throw (ex-info "Control connection is closed" {:type :babashka.tmux.control/closed})))
+          (throw (ex-info "Control connection is closed" {:type :clj-tmux.control/closed})))
         (.add pending p))
       (try
         (doto ^java.io.Writer writer (.write (str line "\n")) (.flush))
@@ -145,7 +145,7 @@
           ;; A partial write leaves the response order unknowable.
           (finish-pending! conn "Control connection write failed")
           (p/destroy process)
-          (throw (ex-info "Control connection write failed" {:type :babashka.tmux.control/closed} e))))
+          (throw (ex-info "Control connection write failed" {:type :clj-tmux.control/closed} e))))
       p)))
 
 (defn- run-one [conn cmd timeout-ms]
@@ -154,16 +154,16 @@
     (cond
       (= ::timeout r)
       (throw (ex-info (str "Timed out after " timeout-ms " ms waiting for " (first cmd))
-                      {:type :babashka.tmux.control/timeout :cmd cmd :timeout-ms timeout-ms}))
+                      {:type :clj-tmux.control/timeout :cmd cmd :timeout-ms timeout-ms}))
 
       (:closed? r)
       (throw (ex-info "Control connection closed before the command finished"
-                      {:type :babashka.tmux.control/closed :cmd cmd}))
+                      {:type :clj-tmux.control/closed :cmd cmd}))
 
       (:error? r)
       (let [err (str (str/join "\n" (:lines r)) "\n")]
         (throw (ex-info (str "tmux: " (str/trim err))
-                        {:type :babashka.tmux/error :cmd cmd :exit 1 :out "" :err err})))
+                        {:type :clj-tmux.core/error :cmd cmd :exit 1 :out "" :err err})))
 
       :else
       (apply str (map #(str % "\n") (:lines r))))))
@@ -178,7 +178,7 @@
            (if (#{"source-file" "source" "if-shell" "if" "run-shell" "run"} (first cmd))
              (do
                (when-not (open? conn)
-                 (throw (ex-info "Control connection is closed" {:type :babashka.tmux.control/closed})))
+                 (throw (ex-info "Control connection is closed" {:type :clj-tmux.control/closed})))
                (impl/run (dissoc (:server conn) :control) cmd {:timeout-ms timeout-ms}))
              (run-one conn cmd timeout-ms)))))
 
@@ -186,7 +186,7 @@
   "Run `args` (a tmux command and its arguments, as strings) over the
   connection and return its output. `\";\"` arguments separate commands;
   they run one after another and their output is concatenated. Errors throw
-  the same `ex-info` as `clj-tmux.core` (`:type :babashka.tmux/error`).
+  the same `ex-info` as `clj-tmux.core` (`:type :clj-tmux.core/error`).
 
   `source-file`, `if-shell`, `run-shell` and their aliases use a separate client
   because nested commands generate extra reply blocks. Supply explicit
@@ -322,7 +322,7 @@
   ([server {:keys [session read-only? timeout-ms notification-limit]
             :or {timeout-ms 5000 notification-limit 4096}}]
    (when-not (and (pos-int? notification-limit) (< notification-limit Integer/MAX_VALUE))
-     (throw (ex-info "Invalid notification limit" {:type :babashka.tmux/invalid-argument :notification-limit notification-limit})))
+     (throw (ex-info "Invalid notification limit" {:type :clj-tmux.core/invalid-argument :notification-limit notification-limit})))
    (impl/check-timeout! timeout-ms)
    (impl/check-socket-path! server)
    (let [argv (-> (impl/base-argv server)
@@ -359,7 +359,7 @@
                          :else (str/trim (str (:err (deref proc 1000 nil)))))]
            (throw (ex-info (str "Control mode attach failed: "
                                 (if (str/blank? msg) "client exited before the attach response" msg))
-                           {:type :babashka.tmux.control/attach-failed :cmd argv})))))
+                           {:type :clj-tmux.control/attach-failed :cmd argv})))))
      conn)))
 
 (defn close!
@@ -398,10 +398,10 @@
 (defn- subscription! [conn name suffix]
   (when-not (and (string? name) (re-matches #"[A-Za-z0-9_.-]+" name))
     (throw (ex-info "Expected a subscription name using letters, digits, _, . or -"
-                    {:type :babashka.tmux.control/invalid-subscription :name name})))
+                    {:type :clj-tmux.control/invalid-subscription :name name})))
   (when-not (tmux/supports-flag? (server conn) :refresh-client "-B")
     (throw (ex-info "tmux format subscriptions require refresh-client -B"
-                    {:type :babashka.tmux.control/unsupported :command "refresh-client" :flag "-B"})))
+                    {:type :clj-tmux.control/unsupported :command "refresh-client" :flag "-B"})))
   (command! conn ["refresh-client" "-B" (str name suffix)])
   nil)
 
@@ -414,7 +414,7 @@
   ([conn name target format]
    (when-not (and (string? format) (impl/control-safe? [format]))
      (throw (ex-info "Expected a single-line subscription format without NUL"
-                     {:type :babashka.tmux.control/invalid-subscription :name name})))
+                     {:type :clj-tmux.control/invalid-subscription :name name})))
    (let [what (case target
                 :session ""
                 :panes "%*"
@@ -422,7 +422,7 @@
                 (if (and (string? target) (re-matches #"[@%]\d+" target))
                   target
                   (throw (ex-info "Expected :session, :panes, :windows or a pane or window ID"
-                                  {:type :babashka.tmux.control/invalid-subscription :target target}))))]
+                                  {:type :clj-tmux.control/invalid-subscription :target target}))))]
      (subscription! conn name (str ":" what ":" format)))))
 
 (defn unsubscribe!

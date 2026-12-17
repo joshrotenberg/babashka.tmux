@@ -75,7 +75,7 @@ For an overlay on one particular terminal, see [terminal popups](terminal-ui.md#
 ```
 
 On tmux 3.5a the example returns `nil`. Calling `new-pane!` there raises
-`:babashka.tmux/unsupported`. Pane lookups, lists and snapshots report
+`:clj-tmux.core/unsupported`. Pane lookups, lists and snapshots report
 `:floating? false` for tiled panes on all three versions. Use `:select? true`
 to focus a new floating pane. The usual `:cwd`, `:env`, `:cmd` and `:shell`
 options apply.
@@ -129,9 +129,9 @@ row per link. Pane lookups, lists and snapshots also include `:marked?`.
 
 `mark-pane!` resolves the target to a pane ID. It leaves an existing
 mark on that pane in place even if you address it through another link.
-A missing pane raises `:babashka.tmux/pane-not-found`. If tmux ignores the
+A missing pane raises `:clj-tmux.core/pane-not-found`. If tmux ignores the
 request because another pane is zoomed, the wrapper reports
-`:babashka.tmux/mark-failed` and leaves the zoom intact. Coordinate writers
+`:clj-tmux.core/mark-failed` and leaves the zoom intact. Coordinate writers
 when sharing a server. tmux's `select-pane -m` toggles the mark, so the
 wrapper checks it before and after sending the command.
 

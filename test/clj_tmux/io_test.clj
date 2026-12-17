@@ -121,7 +121,7 @@
       (testing "timeout"
         (let [e (try (io/await w :m (constantly false) {:timeout-ms 100}) nil
                      (catch clojure.lang.ExceptionInfo e e))]
-          (is (= :babashka.tmux.io/timeout (:type (ex-data e))))))
+          (is (= :clj-tmux.io/timeout (:type (ex-data e))))))
       (finally (io/stop! w)))))
 
 (deftest screen-and-exit-test

@@ -32,9 +32,9 @@
             (is (= r (t/marked-pane-id server)))
             (is (false? (:marked? (t/pane server q)))))
           (testing "a missing or zoom-hidden pane cannot silently replace a mark"
-            (is (= :babashka.tmux/pane-not-found (:type (failure #(t/mark-pane! server "%9999")))))
+            (is (= :clj-tmux.core/pane-not-found (:type (failure #(t/mark-pane! server "%9999")))))
             (t/resize-pane! server p {:zoom? true})
-            (is (= {:type :babashka.tmux/mark-failed :pane-id q}
+            (is (= {:type :clj-tmux.core/mark-failed :pane-id q}
                    (failure #(t/mark-pane! server q))))
             (is (:zoomed? (t/window server w)))
             (is (= r (t/marked-pane-id server)))
@@ -50,10 +50,10 @@
 
 (deftest mark-validation
   (doseq [bad [nil "" " " {}]]
-    (is (= :babashka.tmux/invalid-target (:type (failure #(t/mark-pane! {} bad))))))
+    (is (= :clj-tmux.core/invalid-target (:type (failure #(t/mark-pane! {} bad))))))
   (with-redefs [t/list-commands (constantly [{:name "select-pane" :usage "[-t target-pane]"}])]
     (is (= "-m" (:flag (failure #(t/mark-pane! {} "%0")))))
     (is (= "-M" (:flag (failure #(t/clear-pane-mark! {}))))))
   (with-redefs [t/list-commands (constantly [{:name "select-pane" :usage "[-mM] [-t target-pane]"}])
                 t/pane (constantly {:id "%0" :mark nil})]
-    (is (= :babashka.tmux/unsupported (:type (failure #(t/mark-pane! {} "%0")))))))
+    (is (= :clj-tmux.core/unsupported (:type (failure #(t/mark-pane! {} "%0")))))))

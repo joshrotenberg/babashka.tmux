@@ -52,7 +52,7 @@
                      (assoc-in a [:links [s 0] :window-id] "@404")
                      (assoc-in a [:links [s 0] :active?] false)
                      (assoc-in a [:panes p :active?] false)]]
-          (is (= :babashka.tmux/inconsistent-snapshot (:type (failure a bad)))))))))
+          (is (= :clj-tmux.core/inconsistent-snapshot (:type (failure a bad)))))))))
 
 (deftest window-links-and-focus
   (let [{s :session-id w :window-id} (u/session! {:window-name "one"})
@@ -127,6 +127,6 @@
                                    delta))))
               (c/close! second-client)
               (is (= [[:client-detached other]] (events swapped (t/snapshot srv))))
-              (is (= :babashka.tmux.control/closed
+              (is (= :clj-tmux.control/closed
                      (try (t/snapshot (c/server second-client))
                           (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))))))))

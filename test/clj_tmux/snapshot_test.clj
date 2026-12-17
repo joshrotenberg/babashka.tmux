@@ -26,7 +26,7 @@
       (try
         (t/kill-session! *server* a)
         (is (u/eventually #(not (c/open? conn))))
-        (is (= :babashka.tmux.control/closed (:type (failure #(t/snapshot (c/server conn))))))
+        (is (= :clj-tmux.control/closed (:type (failure #(t/snapshot (c/server conn))))))
         (is (= {} (:sessions (t/snapshot *server*))))
         (finally (c/close! conn))))))
 
@@ -149,7 +149,7 @@
       (doseq [srv [*server* (c/server conn)]]
         (let [e (with-redefs [t/list-windows (constantly [])]
                   (failure #(t/snapshot srv)))]
-          (is (= :babashka.tmux/inconsistent-snapshot (:type e)))
+          (is (= :clj-tmux.core/inconsistent-snapshot (:type e)))
           (is (= :missing-link (:reason e))))
         (with-redefs [t/list-panes (constantly [])]
           (is (= :missing-pane (:reason (failure #(t/snapshot srv))))))
@@ -176,6 +176,6 @@
                                       (t/kill-session! srv a)
                                       rows))]
       (let [e (failure #(t/snapshot *server*))]
-        (is (= :babashka.tmux/inconsistent-snapshot (:type e)))
+        (is (= :clj-tmux.core/inconsistent-snapshot (:type e)))
         (is (#{:target-lost :count-mismatch} (:reason e)))))
     (is (= {} (:sessions (t/snapshot *server*))))))

@@ -81,7 +81,7 @@
                           [(str row row) :record-count]
                           ["" :record-count]]]
       (let [e (try (impl/parse-record spec out) nil (catch clojure.lang.ExceptionInfo e e))]
-        (is (= :babashka.tmux/malformed-output (:type (ex-data e))))
+        (is (= :clj-tmux.core/malformed-output (:type (ex-data e))))
         (is (= reason (:reason (ex-data e))))
         (is (not (re-find #"private" (str e (ex-data e)))))))))
 

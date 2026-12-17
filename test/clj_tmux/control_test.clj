@@ -81,14 +81,14 @@
       (is (= "one\ntwo\n" (c/command! conn ["display-message" "-p" "one" ";" "display-message" "-p" "two"])))
       (testing "errors"
         (let [e (try (c/command! conn ["no-such-command"]) nil (catch clojure.lang.ExceptionInfo e e))]
-          (is (= :babashka.tmux/error (:type (ex-data e))))
+          (is (= :clj-tmux.core/error (:type (ex-data e))))
           (is (= 1 (:exit (ex-data e))))
           (is (str/includes? (:err (ex-data e)) "unknown command")))
         (is (= "still\n" (c/command! conn ["display-message" "-p" "still"])) "the connection survives an error"))
       (finally (c/close! conn)))
     (testing "closed"
       (is (not (c/open? conn)))
-      (is (= :babashka.tmux.control/closed (:type (ex-data (try (c/command! conn ["display-message" "-p" "x"]) nil
+      (is (= :clj-tmux.control/closed (:type (ex-data (try (c/command! conn ["display-message" "-p" "x"]) nil
                                              (catch clojure.lang.ExceptionInfo e e)))))))))
 
 (deftest response-guard-test
@@ -114,12 +114,12 @@
 (deftest attach-failure-test
   (u/session!)
   (let [e (try (c/connect *server* {:session "=nope"}) nil (catch clojure.lang.ExceptionInfo e e))]
-    (is (= :babashka.tmux.control/attach-failed (:type (ex-data e))))
+    (is (= :clj-tmux.control/attach-failed (:type (ex-data e))))
     (is (str/includes? (ex-message e) "nope")))
   (testing "a client that exits without an attach response or stderr"
     (let [e (try (c/connect (assoc *server* :tmux "true"))
                  (catch clojure.lang.ExceptionInfo e e))]
-      (is (= :babashka.tmux.control/attach-failed (:type (ex-data e))))
+      (is (= :clj-tmux.control/attach-failed (:type (ex-data e))))
       (is (str/includes? (ex-message e) "exited before")))))
 
 (deftest ignore-size-test
@@ -162,7 +162,7 @@
         (is (= "a\nb" (t/show-buffer srv {:name "lf"}))))
       (testing "errors keep their shape"
         (let [e (try (t/capture-pane srv "%999") nil (catch clojure.lang.ExceptionInfo e e))]
-          (is (= :babashka.tmux/error (:type (ex-data e))))))
+          (is (= :clj-tmux.core/error (:type (ex-data e))))))
       (testing "repeated queries return the same ID on both transports"
         (let [time-ms (fn [s]
                         (let [t0 (System/nanoTime)
@@ -268,9 +268,9 @@
           (case failure
             :close (c/close! conn)
             :write (let [broken (doto (java.io.BufferedWriter. (java.io.StringWriter.)) (.close))]
-                     (is (= :babashka.tmux.control/closed (query (assoc conn :writer broken))))))
+                     (is (= :clj-tmux.control/closed (query (assoc conn :writer broken))))))
           (is (not (c/open? conn)))
-          (is (= [:babashka.tmux.control/closed :babashka.tmux.control/closed] (mapv #(deref % 2000 :timeout) calls))))
+          (is (= [:clj-tmux.control/closed :clj-tmux.control/closed] (mapv #(deref % 2000 :timeout) calls))))
         (finally
           (t/wait-for! *server* gate {:signal? true})
           (c/close! conn)))
@@ -311,7 +311,7 @@
       (try
         (let [err (try (t/tmux! srv {:timeout-ms 100} "display-message" "-p" "late")
                        (catch clojure.lang.ExceptionInfo e (ex-data e)))]
-          (is (= :babashka.tmux.control/timeout (:type err))))
+          (is (= :clj-tmux.control/timeout (:type err))))
         (finally (t/wait-for! srv "gate" {:signal? true})))
       (is (= pane-id (t/query (assoc srv :timeout-ms 2000) pane-id "#{pane_id}")))
       (finally (c/close! conn)))))

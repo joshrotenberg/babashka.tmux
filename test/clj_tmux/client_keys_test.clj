@@ -30,15 +30,15 @@
               (is (u/eventually #(= (str client " two") (marker))))
               (is (= pa (t/query srv pa "#{pane_id}")))
               (t/unset-option! *server* "@received" {:scope :global})))
-          (is (= :babashka.tmux/invalid-target (:type (failure #(t/send-keys! srv pa "F12" {:client client})))))
+          (is (= :clj-tmux.core/invalid-target (:type (failure #(t/send-keys! srv pa "F12" {:client client})))))
           (doseq [key [nil [] "" [nil]]]
-            (is (= :babashka.tmux/invalid-argument (:type (failure #(t/send-client-keys! srv client key))))))
+            (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/send-client-keys! srv client key))))))
           (doseq [[usage missing] [["[-c target-client]" "-K"] ["[-K]" "-c"]]]
             (with-redefs [t/list-commands (constantly [{:name "send-keys" :usage usage}])]
-              (is (= [:babashka.tmux/unsupported missing]
+              (is (= [:clj-tmux.core/unsupported missing]
                      ((juxt :type :flag) (failure #(t/send-client-keys! srv client "F12")))))))
           (c/close! receiver)
-          (is (= :babashka.tmux/client-not-found (:type (failure #(t/send-client-keys! srv client "F12")))))
+          (is (= :clj-tmux.core/client-not-found (:type (failure #(t/send-client-keys! srv client "F12")))))
           (is (nil? (marker))))))))
 
 (deftest read-only-clients
@@ -48,7 +48,7 @@
         (let [clients (t/list-clients *server*)
               writable (:name (first (remove :readonly? clients)))
               readonly (:name (first (filter :readonly? clients)))]
-          (is (= :babashka.tmux/read-only-client
+          (is (= :clj-tmux.core/read-only-client
                  (:type (failure #(t/send-client-keys! (c/server writer) readonly "F12")))))
-          (is (= :babashka.tmux/read-only-client
+          (is (= :clj-tmux.core/read-only-client
                  (:type (failure #(t/send-client-keys! (c/server observer) writable "F12"))))))))))

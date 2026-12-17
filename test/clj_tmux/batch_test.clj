@@ -37,14 +37,14 @@
   (let [{s :session-id} (u/session!)]
     (c/with-connection [conn *server* {:session s}]
       (doseq [srv [*server* (c/server conn)]]
-        (is (= :babashka.tmux/invalid-batch (:type (failure srv "not a sequence of vectors"))))
-        (doseq [bad [nil [] [""] ["-L" "other"] ["a" :babashka.tmux.impl/sep]
+        (is (= :clj-tmux.core/invalid-batch (:type (failure srv "not a sequence of vectors"))))
+        (doseq [bad [nil [] [""] ["-L" "other"] ["a" :clj-tmux.impl/sep]
                      ["a" nil] [{:in 42} "a"] [{:timeout-ms 0} "a"]
                      [{:escape? false} "a"] ["a" "bad\u0000arg"]]]
           (let [error (failure srv [["set-option" "-g" "@before" "ran"] bad (display "end")])]
             (is (= [:not-sent 1 [] [0 1 2]]
                    ((juxt :status :index :completed :unsent) error)))
-            (is (#{:babashka.tmux/invalid-batch :babashka.tmux/invalid-argument} (:type error)))))
+            (is (#{:clj-tmux.core/invalid-batch :clj-tmux.core/invalid-argument} (:type error)))))
         (is (nil? (t/show-option srv "@before" {:scope :global})))))))
 
 (deftest partial-failure
@@ -56,7 +56,7 @@
                                   ["capture-pane" "-p" "-t" "%9999"]
                                   ["set-buffer" "-b" "result" "overwritten"]
                                   (display "too late")])]
-          (is (= [:babashka.tmux/error :failed 2 (expected "ok\n" "") [3 4]]
+          (is (= [:clj-tmux.core/error :failed 2 (expected "ok\n" "") [3 4]]
                  ((juxt :type :status :index :completed :unsent) error)))
           (is (seq (:err error)))
           (is (= "kept" (t/show-buffer srv {:name "result"})))))
@@ -64,14 +64,14 @@
         (let [secret "private-input"
               config (str "# " secret "\nno-such-command\n")
               error (failure (c/server conn) [[{:in config} "source-file" "-"]])]
-          (is (= :babashka.tmux/error (:type error)))
+          (is (= :clj-tmux.core/error (:type error)))
           (is (not (.contains (pr-str error) secret))))))))
 
 (deftest no-server
   (let [e (try (t/batch! *server* [["list-sessions"] ["new-session" "-d"]])
                (catch clojure.lang.ExceptionInfo e e))]
     (is (t/no-server? e))
-    (is (= :babashka.tmux/no-server (:type (ex-data (ex-cause e)))))
+    (is (= :clj-tmux.core/no-server (:type (ex-data (ex-cause e)))))
     (is (= [0 [] [1]] ((juxt :index :completed :unsent) (ex-data e))))
     (is (false? (t/server-running? *server*)))))
 
@@ -82,7 +82,7 @@
         (testing "wait-for uses its own subprocess and per-command timeout"
           (let [e (failure srv [(display "before") [{:timeout-ms 100} "wait-for" "never"]
                                 (display "after")])]
-            (is (= [:babashka.tmux/timeout 100 :indeterminate 1 (expected "before\n") [2]]
+            (is (= [:clj-tmux.core/timeout 100 :indeterminate 1 (expected "before\n") [2]]
                    ((juxt :type :timeout-ms :status :index :completed :unsent) e)))))
         (testing "a late control reply stays paired with its timed-out mutation"
           (t/set-buffer! srv "start" {:name "late"})
@@ -91,7 +91,7 @@
             (let [e (failure (assoc srv :timeout-ms 100)
                              [["set-buffer" "-a" "-b" "late" "+"]
                               ["set-buffer" "-a" "-b" "late" "!"]])]
-              (is (= [:babashka.tmux.control/timeout 100 :indeterminate 0 [] [1]]
+              (is (= [:clj-tmux.control/timeout 100 :indeterminate 0 [] [1]]
                      ((juxt :type :timeout-ms :status :index :completed :unsent) e))))
             (finally (t/wait-for! *server* "block" {:signal? true})))
           (is (= (expected "next\n" "start+")
@@ -108,10 +108,10 @@
           (let [task (future (failure srv [(display "pending") fallback]))]
             (is (u/eventually #(= 1 (count (:pending conn)))))
             (c/close! conn)
-            (is (= [:babashka.tmux.control/closed :indeterminate 0 [1]]
+            (is (= [:clj-tmux.control/closed :indeterminate 0 [1]]
                    ((juxt :type :status :index :unsent) (deref task 3000 nil)))))
           (finally (t/wait-for! *server* "disconnect" {:signal? true})))
-        (is (= [:babashka.tmux.control/closed :not-sent 0 [0]]
+        (is (= [:clj-tmux.control/closed :not-sent 0 [0]]
                ((juxt :type :status :index :unsent) (failure srv [fallback]))))
         (is (= "original" (t/show-buffer *server* {:name "test"})))))))
 

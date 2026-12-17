@@ -34,10 +34,10 @@
             (t/display-message! srv client "")
             (is (u/eventually #(= [literal expected literal expected literal expected ";" ""] @received)))
             (is (empty? @sent))
-            (is (= :babashka.tmux/invalid-target
+            (is (= :clj-tmux.core/invalid-target
                    (:type (failure #(t/display-message! srv client "terminal only" {:delay-ms 20})))))
             (c/close! receiver)
-            (is (= :babashka.tmux/client-not-found
+            (is (= :clj-tmux.core/client-not-found
                    (:type (failure #(t/display-message! (c/server sender) client "gone")))))))))))
 
 (deftest message-validation
@@ -45,16 +45,16 @@
     (let [{s :session-id} (t/new-session! srv {:cmd ["cat"]})]
       (c/with-connection [conn srv {:session s :read-only? true}]
         (let [client (:name (first (t/list-clients srv)))]
-          (is (= :babashka.tmux/read-only-client
+          (is (= :clj-tmux.core/read-only-client
                  (:type (failure #(t/display-message! (c/server conn) client "read-only")))))
-          (is (= :babashka.tmux/invalid-target (:type (failure #(t/display-message! srv nil "bad")))))
+          (is (= :clj-tmux.core/invalid-target (:type (failure #(t/display-message! srv nil "bad")))))
           (doseq [message [nil {} "a\u0000b" (t/fmt "a\u0000b")]]
-            (is (= :babashka.tmux/invalid-argument (:type (failure #(t/display-message! srv client message))))))
+            (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/display-message! srv client message))))))
           (doseq [ms [-1 0.5 "500" 2147483648]]
-            (is (= :babashka.tmux/invalid-argument
+            (is (= :clj-tmux.core/invalid-argument
                    (:type (failure #(t/display-message! srv client "bad" {:delay-ms ms}))))))
           (with-redefs [t/list-commands (constantly [{:name "display-message" :usage "[-c client] [-t pane]"}])]
-            (is (= [:babashka.tmux/unsupported "-l"]
+            (is (= [:clj-tmux.core/unsupported "-l"]
                    ((juxt :type :flag) (failure #(t/display-message! srv client "#{session_name}")))))))))))
 
 (deftest detached-history
@@ -97,6 +97,6 @@
               (let [display #(t/display-message! server client "continue" {:no-freeze? true})]
                 (if (t/supports-flag? server "display-message" "-C")
                   (is (nil? (display)))
-                  (is (= [:babashka.tmux/unsupported "-C"] ((juxt :type :flag) (failure display)))))))
+                  (is (= [:clj-tmux.core/unsupported "-C"] ((juxt :type :flag) (failure display)))))))
             (t/set-option! srv "message-limit" 0 {:scope :server})
             (is (= [] (t/show-messages server)))))))))

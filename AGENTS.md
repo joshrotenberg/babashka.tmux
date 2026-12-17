@@ -5,7 +5,7 @@ same source must load in Babashka and JVM Clojure. Keep build and test
 dependencies out of the runtime classpath.
 
 - Public APIs live under `src/clj_tmux`. Preserve the compatibility
-  namespaces under `src/babashka` and the error keys in the
+  namespaces under `src/babashka` and the error keywords in the
   [migration guide](doc/migration.md).
 - Update the [command inventory](doc/command-inventory.md) and its coverage
   test when command support changes. Document public behavior in the guide

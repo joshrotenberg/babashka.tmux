@@ -18,7 +18,7 @@
   `exact` builds `=name` targets.
 
   A failed command throws `ex-info` whose data has `:type`
-  (`:babashka.tmux/no-server` or `:babashka.tmux/error`), `:cmd`, `:exit`,
+  (`:clj-tmux.core/no-server` or `:clj-tmux.core/error`), `:cmd`, `:exit`,
   `:out` and `:err`."
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
@@ -166,7 +166,7 @@
   Use only trusted expressions. A tmux format can run shell commands."
   [expression]
   (when-not (string? expression)
-    (throw (ex-info "Expected a tmux format string" {:type :babashka.tmux/invalid-argument})))
+    (throw (ex-info "Expected a tmux format string" {:type :clj-tmux.core/invalid-argument})))
   (impl/->Format expression))
 
 (defn- query-output [server target format]
@@ -225,7 +225,7 @@
   Checks both grouped flags and flags that take a value."
   [server command flag]
   (when-not (and (string? flag) (re-matches #"-[a-zA-Z0-9]" flag))
-    (throw (ex-info "Expected a single tmux flag" {:type :babashka.tmux/invalid-argument :flag flag})))
+    (throw (ex-info "Expected a single tmux flag" {:type :clj-tmux.core/invalid-argument :flag flag})))
   (usage-flag? (:usage (command-info server command)) flag))
 
 (defn- require-flags! [server command flags]
@@ -233,7 +233,7 @@
     (doseq [flag flags]
       (when-not (usage-flag? usage flag)
         (throw (ex-info (str "tmux does not advertise " command " " flag)
-                        {:type :babashka.tmux/unsupported :command command :flag flag}))))))
+                        {:type :clj-tmux.core/unsupported :command command :flag flag}))))))
 
 (defn server-running?
   "True when a tmux server is running for `server`."
@@ -299,18 +299,18 @@
   ;; Both display-message -c and send-keys -K -c can silently accept
   ;; missing destinations. Never let an empty target select a default.
   (when-not (and (string? client) (not (str/blank? client)))
-    (throw (ex-info "Expected an attached client name" {:type :babashka.tmux/invalid-target})))
+    (throw (ex-info "Expected an attached client name" {:type :clj-tmux.core/invalid-target})))
   (impl/checked-argv [client])
   (or (some #(when (= client (:name %)) %)
             (list-clients server {:fields [:name :pid :tty :readonly?]
                                   :extra {:session-id "#{session_id}"
                                           :pane-id "#{pane_id}"
                                           :control-mode "#{client_control_mode}"}}))
-      (throw (ex-info "Client is not attached" {:type :babashka.tmux/client-not-found :client client}))))
+      (throw (ex-info "Client is not attached" {:type :clj-tmux.core/client-not-found :client client}))))
 
 (defn- check-sender! [server]
   (when (and (:control server) (= "1" (query server nil "#{client_readonly}")))
-    (throw (ex-info "Sending client is read-only" {:type :babashka.tmux/read-only-client}))))
+    (throw (ex-info "Sending client is read-only" {:type :clj-tmux.core/read-only-client}))))
 
 (defn display-message!
   "Display a string on an attached client by exact name. Pass a trusted
@@ -321,9 +321,9 @@
   ([server client message] (display-message! server client message nil))
   ([server client message {:keys [delay-ms ignore-keys? no-freeze?]}]
    (when-not (or (string? message) (impl/format-expression? message))
-     (throw (ex-info "Expected a message string or fmt" {:type :babashka.tmux/invalid-argument})))
+     (throw (ex-info "Expected a message string or fmt" {:type :clj-tmux.core/invalid-argument})))
    (when (and (some? delay-ms) (not (and (integer? delay-ms) (<= 0 delay-ms Integer/MAX_VALUE))))
-     (throw (ex-info "Expected a nonnegative delay in milliseconds" {:type :babashka.tmux/invalid-argument})))
+     (throw (ex-info "Expected a nonnegative delay in milliseconds" {:type :clj-tmux.core/invalid-argument})))
    (let [literal? (string? message)
          text (if literal? message (:expression message))
          _ (impl/checked-argv [text])
@@ -333,7 +333,7 @@
          switches (cond-> terminal-flags literal? (conj "-l"))]
      (when (and control? (or (some? delay-ms) (seq terminal-flags)))
        (throw (ex-info "Display options require a terminal client"
-                       {:type :babashka.tmux/invalid-target :client client})))
+                       {:type :clj-tmux.core/invalid-target :client client})))
      (require-flags! server "display-message"
                      (cond-> (into ["-c" "-t"] switches) (some? delay-ms) (conj "-d")))
      (check-sender! server)
@@ -349,15 +349,15 @@
 (defn- interactive-terminal [server client]
   (let [{:keys [tty readonly? control-mode] :as dest} (attached-client server client)]
     (when (or (= "1" control-mode) (str/blank? tty))
-      (throw (ex-info "Expected a terminal client" {:type :babashka.tmux/invalid-target :client client})))
+      (throw (ex-info "Expected a terminal client" {:type :clj-tmux.core/invalid-target :client client})))
     (when readonly?
-      (throw (ex-info "Client is read-only" {:type :babashka.tmux/read-only-client :client client})))
+      (throw (ex-info "Client is read-only" {:type :clj-tmux.core/read-only-client :client client})))
     (check-sender! server)
     dest))
 
 (defn- prompt-text [s label?]
   (when-not (and (string? s) (or (not label?) (seq s)) (not (re-find #"\p{Cc}" s)))
-    (throw (ex-info "Expected single-line prompt text" {:type :babashka.tmux/invalid-argument})))
+    (throw (ex-info "Expected single-line prompt text" {:type :clj-tmux.core/invalid-argument})))
   ;; tmux splits on commas before expanding time and formats. The label
   ;; then goes through a second pass for status line styles.
   (str/escape s {\, "#{a:44}" \% "#{a:37}" \# (if label? "#{a:35}#{a:35}" "#{a:35}")}))
@@ -411,7 +411,7 @@
    (let [args (menu/arguments items title)
          {:keys [pane-id]} (interactive-terminal server client)]
      (when (str/blank? pane-id)
-       (throw (ex-info "Client has no active pane" {:type :babashka.tmux/invalid-target :client client})))
+       (throw (ex-info "Client has no active pane" {:type :clj-tmux.core/invalid-target :client client})))
      (require-flags! server "display-menu" (cond-> ["-c" "-t"] (some? title) (conj "-T")))
      (future
        (impl/run (dissoc server :control) (into ["display-menu" "-c" client "-t" pane-id] args))
@@ -421,7 +421,7 @@
   (doseq [size [width height] :when (some? size)]
     (when-not (or (pos-int? size) (and (string? size) (re-matches #"(?:[1-9][0-9]?|100)%" size)))
       (throw (ex-info "Expected a positive cell count or a percentage from 1% to 100%"
-                      {:type :babashka.tmux/invalid-argument})))))
+                      {:type :clj-tmux.core/invalid-argument})))))
 
 (defn- popup-options [{:keys [cmd shell width height title cwd env close-on]
                        :or {close-on :manual} :as opts}]
@@ -438,14 +438,14 @@
                                         (not (str/includes? (name %) "=")))
                                   (keys env)))))
     (throw (ex-info "Expected popup options with optional :cmd or :shell and an :env map"
-                    {:type :babashka.tmux/invalid-argument})))
+                    {:type :clj-tmux.core/invalid-argument})))
   (check-size! width height)
   (let [flags (case close-on
                 :manual []
                 :exit ["-E"]
                 :success ["-E" "-E"]
                 (throw (ex-info "Expected :manual, :exit or :success for :close-on"
-                                {:type :babashka.tmux/invalid-argument})))]
+                                {:type :clj-tmux.core/invalid-argument})))]
     (impl/checked-argv
      (-> flags
          (into (opt "-w" width))
@@ -462,7 +462,7 @@
     {:exit 0 :out (impl/run (dissoc server :control) argv)}
     (catch clojure.lang.ExceptionInfo e
       (let [{:keys [type exit err out]} (ex-data e)]
-        (if (and (= :babashka.tmux/error type) (integer? exit) (= "" err))
+        (if (and (= :clj-tmux.core/error type) (integer? exit) (= "" err))
           {:exit exit :out out}
           (throw e))))))
 
@@ -480,7 +480,7 @@
    (let [args (popup-options opts)
          {:keys [pane-id]} (interactive-terminal server client)]
      (when (str/blank? pane-id)
-       (throw (ex-info "Client has no active pane" {:type :babashka.tmux/invalid-target :client client})))
+       (throw (ex-info "Client has no active pane" {:type :clj-tmux.core/invalid-target :client client})))
      (require-flags! server "display-popup"
                      (cond-> ["-c" "-t"]
                        width (conj "-w") height (conj "-h") cwd (conj "-d")
@@ -511,7 +511,7 @@
   ([server client {:keys [duration-ms]}]
    (when (and (some? duration-ms)
               (not (and (integer? duration-ms) (<= 1 duration-ms Integer/MAX_VALUE))))
-     (throw (ex-info "Expected a positive duration in milliseconds" {:type :babashka.tmux/invalid-argument})))
+     (throw (ex-info "Expected a positive duration in milliseconds" {:type :clj-tmux.core/invalid-argument})))
    (let [{:keys [pane-id]} (interactive-terminal server client)
          usage (:usage (command-info server "display-panes"))
          ;; The meaning of -t changed in tmux 3.8. Never guess from the
@@ -522,9 +522,9 @@
                     (or (not overlay?) (usage-flag? usage "-b"))
                     (or (nil? duration-ms) (usage-flag? usage "-d")))
        (throw (ex-info "Unsupported display-panes usage"
-                       {:type :babashka.tmux/unsupported :command "display-panes" :usage usage})))
+                       {:type :clj-tmux.core/unsupported :command "display-panes" :usage usage})))
      (when (and pane? (str/blank? pane-id))
-       (throw (ex-info "Client has no active pane" {:type :babashka.tmux/invalid-target :client client})))
+       (throw (ex-info "Client has no active pane" {:type :clj-tmux.core/invalid-target :client client})))
      (impl/run server (-> ["display-panes" "-t" (if overlay? client pane-id)]
                           (into (flag "-b" overlay?))
                           (into (opt "-d" duration-ms))))
@@ -871,13 +871,13 @@
 
 (defn- floating-position [target {:keys [left top]}]
   (when-not (and (string? target) (not (str/blank? target)))
-    (throw (ex-info "Expected a pane target" {:type :babashka.tmux/invalid-target})))
+    (throw (ex-info "Expected a pane target" {:type :clj-tmux.core/invalid-target})))
   ;; tmux expands formats in geometry arguments. Only accept numbers.
   (doseq [offset [left top] :when (some? offset)]
     (when-not (or (nat-int? offset)
                   (and (string? offset) (re-matches #"(?:[0-9]|[1-9][0-9]|100)%" offset)))
       (throw (ex-info "Expected a nonnegative offset or a percentage from 0% to 100%"
-                      {:type :babashka.tmux/invalid-argument}))))
+                      {:type :clj-tmux.core/invalid-argument}))))
   (into (opt "-X" left) (opt "-Y" top)))
 
 (defn new-pane!
@@ -913,7 +913,7 @@
   (let [position (floating-position target opts)]
     ;; Without a coordinate, move-pane moves a source into a split.
     (when (empty? position)
-      (throw (ex-info "Expected :left or :top" {:type :babashka.tmux/invalid-argument})))
+      (throw (ex-info "Expected :left or :top" {:type :clj-tmux.core/invalid-argument})))
     (require-flags! server "move-pane" (into ["-t"] (take-nth 2 position)))
     (impl/run server (into ["move-pane" "-t" target] position))
     nil))
@@ -983,7 +983,7 @@
   [client-name pid creation-time] keys.
 
   Uses at most six commands. The reads are not atomic. A changed server
-  or inconsistent references throw :babashka.tmux/inconsistent-snapshot."
+  or inconsistent references throw :clj-tmux.core/inconsistent-snapshot."
   [server]
   (when-let [before (observed-server server)]
     (read-snapshot server before)))
@@ -1012,15 +1012,15 @@
          info (observed-server server)]
      (when-not info
        (throw (ex-info "No tmux server at the socket recorded in TMUX"
-                       {:type :babashka.tmux/no-server :socket-path socket-path})))
+                       {:type :clj-tmux.core/no-server :socket-path socket-path})))
      (when-not (= server-pid (:pid info))
        (throw (ex-info "The tmux server PID differs from TMUX"
-                       {:type :babashka.tmux/server-changed :expected-pid server-pid :actual-pid (:pid info)})))
+                       {:type :clj-tmux.core/server-changed :expected-pid server-pid :actual-pid (:pid info)})))
      (let [{:keys [panes links]} (read-snapshot server info)
            {:keys [window-id active? dead?]} (get panes pane-id)]
        (when-not window-id
          (throw (ex-info "The pane recorded in TMUX_PANE is gone"
-                         {:type :babashka.tmux/pane-not-found :pane-id pane-id})))
+                         {:type :clj-tmux.core/pane-not-found :pane-id pane-id})))
        (let [memberships (into {} (filter (fn [[_ link]] (= window-id (:window-id link)))) links)
              sessions (set (map :session-id (vals memberships)))]
          {:server (assoc info :socket-path socket-path) :pane-id pane-id :window-id window-id
@@ -1037,28 +1037,28 @@
                         (into (flag "-Z" keep-zoom?))
                         (into (case direction
                                 nil [] :up ["-U"] :down ["-D"] :left ["-L"] :right ["-R"]
-                                (throw (ex-info "Invalid pane direction" {:type :babashka.tmux/invalid-argument :direction direction}))))))
+                                (throw (ex-info "Invalid pane direction" {:type :clj-tmux.core/invalid-argument :direction direction}))))))
    nil))
 
 (defn mark-pane!
   "Mark the pane at `target` without selecting it. Replaces the server's
   previous mark. Marking the same pane again leaves the mark in place.
-  Throws :babashka.tmux/mark-failed if tmux ignores the request, e.g. under zoom.
+  Throws :clj-tmux.core/mark-failed if tmux ignores the request, e.g. under zoom.
   Coordinate concurrent writers because select-pane -m is a toggle."
   [server target]
   (when-not (and (string? target) (not (str/blank? target)))
-    (throw (ex-info "Expected a pane target" {:type :babashka.tmux/invalid-target})))
+    (throw (ex-info "Expected a pane target" {:type :clj-tmux.core/invalid-target})))
   (require-flags! server "select-pane" ["-m" "-t"])
   (let [{:keys [id mark]} (pane server target {:fields [:id] :extra {:mark "#{pane_marked}"}})]
     (when-not id
-      (throw (ex-info "Pane not found" {:type :babashka.tmux/pane-not-found :target target})))
+      (throw (ex-info "Pane not found" {:type :clj-tmux.core/pane-not-found :target target})))
     ;; An unknown format expands to an empty string. Never toggle blindly.
     (when-not (#{"0" "1"} mark)
-      (throw (ex-info "tmux cannot report pane marks" {:type :babashka.tmux/unsupported :format "pane_marked"})))
+      (throw (ex-info "tmux cannot report pane marks" {:type :clj-tmux.core/unsupported :format "pane_marked"})))
     (when (= "0" mark)
       (impl/run server ["select-pane" "-m" "-t" id])
       (when-not (= "1" (query server id "#{pane_marked}"))
-        (throw (ex-info "Pane was not marked" {:type :babashka.tmux/mark-failed :pane-id id})))))
+        (throw (ex-info "Pane was not marked" {:type :clj-tmux.core/mark-failed :pane-id id})))))
   nil)
 
 (defn clear-pane-mark!
@@ -1215,7 +1215,7 @@
   ([server key command {:keys [table repeat? note]}]
    (when-not (or (string? command) (and (vector? command) (seq command)))
      (throw (ex-info "Expected a tmux command string or nonempty vector"
-                     {:type :babashka.tmux/invalid-argument :key key})))
+                     {:type :clj-tmux.core/invalid-argument :key key})))
    (impl/run server (-> ["bind-key"]
                         (into (opt "-T" table))
                         (into (flag "-r" repeat?))
@@ -1260,7 +1260,7 @@
                         (into (flag "-e" exit-at-bottom?))
                         (into (case page
                                 nil [] :up ["-u"] :down ["-d"]
-                                (throw (ex-info "Invalid page direction" {:type :babashka.tmux/invalid-argument :page page}))))))
+                                (throw (ex-info "Invalid page direction" {:type :clj-tmux.core/invalid-argument :page page}))))))
    nil))
 
 (defn send-client-keys!
@@ -1271,11 +1271,11 @@
   [server client keys]
   (let [keys (if (string? keys) [keys] keys)]
     (when-not (and (sequential? keys) (seq keys) (every? #(and (string? %) (seq %)) keys))
-      (throw (ex-info "Expected one or more nonempty keys" {:type :babashka.tmux/invalid-argument})))
+      (throw (ex-info "Expected one or more nonempty keys" {:type :clj-tmux.core/invalid-argument})))
     (let [argv (impl/checked-argv (into ["send-keys" "-K" "-c" client "--"] keys))
           destination (attached-client server client)]
       (when (:readonly? destination)
-        (throw (ex-info "Client is read-only" {:type :babashka.tmux/read-only-client :client client})))
+        (throw (ex-info "Client is read-only" {:type :clj-tmux.core/read-only-client :client client})))
       (check-sender! server)
       (require-flags! server "send-keys" ["-K" "-c"])
       ;; On 3.8 a binding sent over another control client can expand
@@ -1299,7 +1299,7 @@
   ([server target keys] (send-keys! server target keys nil))
   ([server target keys {:keys [literal? hex? repeat copy-mode? reset?] :as opts}]
    (when (contains? opts :client)
-     (throw (ex-info "Use send-client-keys! to target a client" {:type :babashka.tmux/invalid-target})))
+     (throw (ex-info "Use send-client-keys! to target a client" {:type :clj-tmux.core/invalid-target})))
    (impl/run server (-> ["send-keys"]
                         (into (flag "-l" literal?))
                         (into (flag "-H" hex?))
@@ -1385,26 +1385,26 @@
   nonempty strings. The new name must omit backslashes and control
   characters for portability. An unchanged name is a no-op.
 
-  Throws :babashka.tmux/buffer-not-found for a missing source and
-  :babashka.tmux/buffer-exists
+  Throws :clj-tmux.core/buffer-not-found for a missing source and
+  :clj-tmux.core/buffer-exists
   for an occupied destination unless :replace? is true. The name check
   and rename are separate calls. Coordinate concurrent writers."
   ([server old-name new-name] (rename-buffer! server old-name new-name nil))
   ([server old-name new-name {:keys [replace?]}]
    (when-not (every? #(and (string? %) (seq %)) [old-name new-name])
-     (throw (ex-info "Expected two nonempty buffer names" {:type :babashka.tmux/invalid-argument})))
+     (throw (ex-info "Expected two nonempty buffer names" {:type :clj-tmux.core/invalid-argument})))
    (impl/checked-argv [old-name new-name])
    ;; Newer tmux releases escape backslashes, changing the collision target.
    (when (re-find #"[\\\p{Cc}]" new-name)
      (throw (ex-info "New buffer name contains a backslash or control character"
-                     {:type :babashka.tmux/invalid-argument})))
+                     {:type :clj-tmux.core/invalid-argument})))
    (require-flags! server "set-buffer" ["-b" "-n"])
    (let [names (into #{} (map :name) (list-buffers server {:fields [:name]}))]
      (when-not (contains? names old-name)
-       (throw (ex-info "Unknown buffer" {:type :babashka.tmux/buffer-not-found :name old-name})))
+       (throw (ex-info "Unknown buffer" {:type :clj-tmux.core/buffer-not-found :name old-name})))
      (when-not (= old-name new-name)
        (when (and (contains? names new-name) (not (true? replace?)))
-         (throw (ex-info "Buffer already exists" {:type :babashka.tmux/buffer-exists :name new-name})))
+         (throw (ex-info "Buffer already exists" {:type :clj-tmux.core/buffer-exists :name new-name})))
        (impl/run server ["set-buffer" "-b" old-name "-n" new-name])))
    nil))
 
@@ -1446,7 +1446,7 @@
     :global-window ["-g" "-w"]
     :pane ["-p"]
     (throw (ex-info (str "Unknown option scope: " scope)
-                    {:type :babashka.tmux/invalid-argument
+                    {:type :clj-tmux.core/invalid-argument
                      :scope scope
                      :scopes #{:server :global :session :window :global-window :pane}}))))
 
@@ -1556,7 +1556,7 @@
     :global-window ["-g" "-w"]
     :pane ["-p"]
     (throw (ex-info (str "Unknown hook scope: " scope)
-                    {:type :babashka.tmux/invalid-argument
+                    {:type :clj-tmux.core/invalid-argument
                      :scope scope
                      :scopes #{:global :session :window :global-window :pane}}))))
 
@@ -1629,7 +1629,7 @@
    (let [paths (if (sequential? path) path [path])]
      (when (or (empty? paths) (some #(or (str/blank? (str %)) (= "-" (str %))) paths))
        (throw (ex-info "Expected file paths; use source-string! for stdin"
-                     {:type :babashka.tmux/invalid-argument})))
+                     {:type :clj-tmux.core/invalid-argument})))
      (impl/run server (into (source-args opts) paths)))))
 
 (defn source-string!
@@ -1638,7 +1638,7 @@
   ([server config] (source-string! server config nil))
   ([server config opts]
    (when-not (string? config)
-     (throw (ex-info "Expected a tmux configuration string" {:type :babashka.tmux/invalid-argument})))
+     (throw (ex-info "Expected a tmux configuration string" {:type :clj-tmux.core/invalid-argument})))
    (impl/run server (conj (source-args opts) "-") {:in config})))
 
 ;;;; Server jobs and conditionals
@@ -1652,7 +1652,7 @@
                  (or (nil? cwd) (and (string? cwd) (str/starts-with? cwd "/")))
                  (or (nil? include-stderr?) (boolean? include-stderr?)))
     (throw (ex-info "Expected :cmd or :shell, optional absolute :cwd, :include-stderr? and :timeout-ms"
-                    {:type :babashka.tmux/invalid-argument})))
+                    {:type :clj-tmux.core/invalid-argument})))
   (when (contains? opts :timeout-ms) (impl/check-timeout! (:timeout-ms opts)))
   ;; Native -c silently falls back to home on failure. Extra run-shell
   ;; arguments are format parameters on newer versions, never process argv.
@@ -1677,13 +1677,13 @@
     (if include-stderr?
       (require-flags! server "run-shell" ["-E"])
       (when-not (supports-command? server "run-shell")
-        (throw (ex-info "tmux does not advertise run-shell" {:type :babashka.tmux/unsupported :command "run-shell"}))))
+        (throw (ex-info "tmux does not advertise run-shell" {:type :clj-tmux.core/unsupported :command "run-shell"}))))
     (check-sender! server)
     (job-result (merge server (select-keys opts [:timeout-ms])) argv)))
 
 (defn- conditional! [server pane-id predicate then otherwise]
   (when-not (and (string? pane-id) (re-matches #"%(?:0|[1-9]\d*)" pane-id))
-    (throw (ex-info "Expected a pane ID" {:type :babashka.tmux/invalid-target})))
+    (throw (ex-info "Expected a pane ID" {:type :clj-tmux.core/invalid-target})))
   ;; source-file -t gives the condition and branches the same context.
   ;; A stale target can silently fall back to the active pane.
   (let [guard (str "#{==:#{pane_id}," pane-id "}")
@@ -1712,7 +1712,7 @@
     (check-sender! server)
     (let [out (source-string! server script {:target pane-id})]
       (when (= out (str marker "\n"))
-        (throw (ex-info "Pane not found" {:type :babashka.tmux/pane-not-found :target pane-id})))
+        (throw (ex-info "Pane not found" {:type :clj-tmux.core/pane-not-found :target pane-id})))
       out)))
 
 (defn if-format!
@@ -1725,7 +1725,7 @@
   ([server pane-id condition then otherwise]
    (when-not (and (impl/format-expression? condition)
                   (impl/control-safe? [(:expression condition)]))
-     (throw (ex-info "Expected a single-line tmux fmt condition" {:type :babashka.tmux/invalid-argument})))
+     (throw (ex-info "Expected a single-line tmux fmt condition" {:type :clj-tmux.core/invalid-argument})))
    (conditional! server pane-id condition then otherwise)))
 
 (defn if-shell!
@@ -1738,7 +1738,7 @@
   ([server pane-id opts then] (if-shell! server pane-id opts then nil))
   ([server pane-id opts then otherwise]
    (when (and (map? opts) (contains? opts :include-stderr?))
-     (throw (ex-info "Shell conditions discard output" {:type :babashka.tmux/invalid-argument})))
+     (throw (ex-info "Shell conditions discard output" {:type :clj-tmux.core/invalid-argument})))
    (let [predicate (shell-job-command opts)]
      (impl/checked-argv [predicate])
      (conditional! (cond-> server (:timeout-ms opts) (assoc :timeout-ms (:timeout-ms opts)))
@@ -1755,7 +1755,7 @@
   ([server channel] (wait-for! server channel nil))
   ([server channel {:keys [signal? lock? unlock?] :as opts}]
    (when (> (count (filter identity [signal? lock? unlock?])) 1)
-     (throw (ex-info "Choose only one channel operation" {:type :babashka.tmux/invalid-argument :channel channel})))
+     (throw (ex-info "Choose only one channel operation" {:type :clj-tmux.core/invalid-argument :channel channel})))
    (impl/run server (-> ["wait-for"]
                         (into (flag "-S" signal?))
                         (into (flag "-L" lock?))

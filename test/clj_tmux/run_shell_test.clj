@@ -43,7 +43,7 @@
               (let [opts {:shell "echo out; echo err >&2" :include-stderr? true}]
                 (if (t/supports-flag? server "run-shell" "-E")
                   (is (= {:exit 0 :out "out\nerr\n"} (t/run-shell! server opts)))
-                  (is (= :babashka.tmux/unsupported (:type (failure #(t/run-shell! server opts))))))))
+                  (is (= :clj-tmux.core/unsupported (:type (failure #(t/run-shell! server opts))))))))
             (is (false? (:in-mode? (t/pane server p))))
             (is (= p (t/query server p "#{pane_id}"))))
           (testing "a waiting job leaves the control connection usable"
@@ -58,11 +58,11 @@
               (is (= p (t/query server p "#{pane_id}")))
               (t/wait-for! server "release-job" {:signal? true})
               (is (= {:exit 0 :out ""} (deref job 5000 :timeout)))
-              (is (= :babashka.tmux/timeout (:type (failure #(t/run-shell! server {:cmd ["sleep" "1"]
+              (is (= :clj-tmux.core/timeout (:type (failure #(t/run-shell! server {:cmd ["sleep" "1"]
                                                                          :timeout-ms 25})))))
               (is (= p (t/query server p "#{pane_id}"))))))
         (c/with-connection [observer srv {:session s :read-only? true}]
-          (is (= :babashka.tmux/read-only-client
+          (is (= :clj-tmux.core/read-only-client
                  (:type (failure #(t/run-shell! (c/server observer) {:shell "true"}))))))
         (finally (fs/delete-tree root))))))
 
@@ -88,6 +88,6 @@
                 {:shell (t/fmt "true")} {:cmd ["cat"] :shell "true"}
                 {:cmd ["cat"] :cwd "relative"} {:shell "echo" :include-stderr? 1}
                 {:shell "echo" :background? true} {:shell "echo" :target "%0"}]]
-    (is (= :babashka.tmux/invalid-argument (:type (failure #(t/run-shell! {} opts))))))
+    (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/run-shell! {} opts))))))
   (with-redefs [t/list-commands (constantly [])]
-    (is (= :babashka.tmux/unsupported (:type (failure #(t/run-shell! {} {:shell "true"})))))))
+    (is (= :clj-tmux.core/unsupported (:type (failure #(t/run-shell! {} {:shell "true"})))))))

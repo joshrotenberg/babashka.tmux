@@ -4,7 +4,7 @@
             [clojure.string :as str]))
 
 (defn- invalid! [message]
-  (throw (ex-info message {:type :babashka.tmux/invalid-argument})))
+  (throw (ex-info message {:type :clj-tmux.core/invalid-argument})))
 
 (defn- item-args [item]
   (if (= item :separator)

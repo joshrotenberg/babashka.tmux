@@ -39,7 +39,7 @@ dependency above. `0.0.0` is an unpublished placeholder.
 
 Upgrading from `babashka.tmux`? Replace the existing dependency entry.
 The [migration guide](doc/migration.md) covers the namespace aliases and the
-error keywords that stay the same. Existing require forms still work.
+renamed error keywords. Existing require forms still work.
 
 Requires tmux on `PATH`. The current support target is tmux 3.5a through
 3.8. Use `supports-flag?` for features that vary by version. JVM Clojure
@@ -122,11 +122,8 @@ are empty when no server is running.
 ```clojure
 (try (tmux/capture-pane srv "%9")
      (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))
-;;=> :babashka.tmux/no-server, or :babashka.tmux/error when only the pane is missing
+;;=> :clj-tmux.core/no-server, or :clj-tmux.core/error when only the pane is missing
 ```
-
-The `babashka.tmux` prefix comes from the library's original name and is
-kept so that existing handlers work.
 
 ## Development
 

@@ -89,9 +89,9 @@
             (t/set-buffer! server "first" {:name "a"})
             (t/set-buffer! server "second" {:name "b"})
             (doseq [target ["missing" "b"]]
-              (is (= {:type :babashka.tmux/buffer-not-found :name "missing"}
+              (is (= {:type :clj-tmux.core/buffer-not-found :name "missing"}
                      (failure #(t/rename-buffer! server "missing" target {:replace? true})))))
-            (is (= {:type :babashka.tmux/buffer-exists :name "b"}
+            (is (= {:type :clj-tmux.core/buffer-exists :name "b"}
                    (failure #(t/rename-buffer! server "a" "b"))))
             (is (= "first" (t/show-buffer server {:name "a"})))
             (is (= "second" (t/show-buffer server {:name "b"})))
@@ -103,12 +103,12 @@
 
 (deftest rename-buffer-validation
   (doseq [bad [nil "" (t/fmt "name") "a\u0000b"]]
-    (is (= :babashka.tmux/invalid-argument (:type (failure #(t/rename-buffer! *server* bad "b")))))
-    (is (= :babashka.tmux/invalid-argument (:type (failure #(t/rename-buffer! *server* "a" bad))))))
+    (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/rename-buffer! *server* bad "b")))))
+    (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/rename-buffer! *server* "a" bad))))))
   (doseq [bad ["a\\b" "a\tb" "a\nb"]]
-    (is (= :babashka.tmux/invalid-argument (:type (failure #(t/rename-buffer! *server* "a" bad))))))
+    (is (= :clj-tmux.core/invalid-argument (:type (failure #(t/rename-buffer! *server* "a" bad))))))
   (with-redefs [t/list-commands (constantly [{:name "set-buffer" :usage "[-b name] data"}])]
-    (is (= {:type :babashka.tmux/unsupported :command "set-buffer" :flag "-n"}
+    (is (= {:type :clj-tmux.core/unsupported :command "set-buffer" :flag "-n"}
            (failure #(t/rename-buffer! *server* "a" "b"))))))
 
 (deftest load-buffer-large-test

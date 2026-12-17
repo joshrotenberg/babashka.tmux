@@ -57,7 +57,7 @@ notifications as they happen.
   a pane without polling.
 - Calling `control/close!` more than once is safe. As soon as shutdown
   starts, `control/open?` returns false and pending control commands fail
-  with `:type :babashka.tmux.control/closed`. A command may already have
+  with `:type :clj-tmux.control/closed`. A command may already have
   run even if its reply never arrived.
 - Listeners receive one final `:exit` event. Its `:reason` describes what
   ended the connection, such as `Control connection closed` for an explicit
@@ -108,4 +108,4 @@ A pane event looks like this, with the usual `:line` and `:args` omitted.
   arrive. Removing a listener leaves subscriptions active. Disconnecting
   drops them all, so subscribe again on a new connection.
 - Both operations require `refresh-client -B`. If tmux doesn't advertise
-  that flag, they throw with `:type :babashka.tmux.control/unsupported`.
+  that flag, they throw with `:type :clj-tmux.control/unsupported`.

@@ -132,18 +132,18 @@
            "control character" #((tio/sanitize (tio/keys)) *server* "%0" "\u001b[201~")
            "interval" #(life/watch nil {:interval-ms 0})}]
     (testing label
-      (is (= :babashka.tmux/invalid-argument (:type (failure f))))))
+      (is (= :clj-tmux.core/invalid-argument (:type (failure f))))))
   (is (false? (t/server-running? *server*))))
 
 (deftest lookup-errors-test
   (testing "a failed connection is not a missing object"
-    (is (= :babashka.tmux/error (:type (failure #(t/pane {:socket-path "/dev/null/socket"} "%0"))))))
+    (is (= :clj-tmux.core/error (:type (failure #(t/pane {:socket-path "/dev/null/socket"} "%0"))))))
   (when-not (System/getenv "TMUX")
-    (is (= {:type :babashka.tmux/missing-env :variable "TMUX"}
+    (is (= {:type :clj-tmux.core/missing-env :variable "TMUX"}
            (select-keys (failure t/locate) [:type :variable])))))
 
 (deftest temp-server-startup-failure-test
-  (is (= :babashka.tmux.impl.scope/startup-failed
+  (is (= :clj-tmux.impl.scope/startup-failed
          (:type (failure #(t/with-temp-server [_ {:tmux "false"}] :unreachable))))))
 
 (deftest io-defaults-test
@@ -151,7 +151,7 @@
         w (tio/watch *server* pane-id {:sources [(tio/capture-source)]
                                        :handlers {:stable (tio/stable) :echo (tio/matcher {:hi "hi"})}})]
     (try
-      (is (= :babashka.tmux.io/timeout
+      (is (= :clj-tmux.io/timeout
              (:type (failure #(tio/next-event w :echo (comp #{:match} :type) {:timeout-ms 50})))))
       (let [event (future (tio/next-event w :echo (comp #{:match} :type)))]
         (t/send-keys! *server* pane-id "hi" {:literal? true})
@@ -167,4 +167,4 @@
     (let [{:keys [status ex]} (tio/send! *server* "%999" "x"
                                          (tio/submit (fn [& _] {:status :sent})))]
       (is (= :indeterminate status))
-      (is (= :babashka.tmux/error (:type (ex-data ex)))))))
+      (is (= :clj-tmux.core/error (:type (ex-data ex)))))))

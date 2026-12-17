@@ -34,7 +34,7 @@ The driver checks the target type advertised by `list-commands`.
   cancels it. If the terminal detaches, the mode can persist until
   expiry. Use a finite duration on shared servers.
 
-A missing client raises `:babashka.tmux/client-not-found`. The terminal
+A missing client raises `:clj-tmux.core/client-not-found`. The terminal
 can detach or change focus between the lookup and the command.
 
 ## Terminal prompts
@@ -54,7 +54,7 @@ Enter returns the submitted text through the future, preserving spaces
 and even an empty string. Escape or a terminal that detaches while
 waiting yields `nil`. If another prompt is already open, tmux leaves it
 in place and the second future also yields `nil`. A client already
-missing at lookup raises `:babashka.tmux/client-not-found`.
+missing at lookup raises `:clj-tmux.core/client-not-found`.
 
 tmux parses a fixed command block before inserting the answer, so the
 response stays data. Treat it as untrusted input in subsequent commands.
@@ -156,12 +156,12 @@ Terminal messages use the session's `display-time` unless you pass
 `:delay-ms`. Zero waits for a key. Use `:ignore-keys? true` with a positive
 delay to prevent early dismissal. `:no-freeze? true` keeps the pane updating
 while the message is visible and requires `display-message -C`. Unsupported
-flags raise `:babashka.tmux/unsupported`. Terminal styling such as `#[bold]`
+flags raise `:clj-tmux.core/unsupported`. Terminal styling such as `#[bold]`
 can still affect how the status line looks.
 
 Control clients receive a `:message` notification. Its `:text` preserves
 the spacing and UTF-8 printed by tmux, which may escape control characters.
-Terminal display options don't apply and raise `:babashka.tmux/invalid-target`.
+Terminal display options don't apply and raise `:clj-tmux.core/invalid-target`.
 
 ```clojure
 (require '[clj-tmux.control :as control])
@@ -178,7 +178,7 @@ Terminal display options don't apply and raise `:babashka.tmux/invalid-target`.
 ;;=> "100% ready"
 ```
 
-The wrapper rejects a missing destination with `:babashka.tmux/client-not-found`.
+The wrapper rejects a missing destination with `:clj-tmux.core/client-not-found`.
 The client can detach between the check and delivery. A successful call
 returns `nil` and does not confirm receipt. Control recipients use a separate
 sending process so a message sent to the same connection reaches listeners.

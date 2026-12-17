@@ -1,13 +1,14 @@
 # Errors
 
-Errors are `ex-info` with a `:type`. The keywords keep the library's original
-`babashka.tmux` prefix. Failed deliveries from the `clj-tmux.io` input
+Errors are `ex-info` with a `:type`. Each keyword's namespace is the
+`clj-tmux` namespace that raises it, so `::tmux/error` matches when
+`tmux` is your alias for `clj-tmux.core`. Failed deliveries from the `clj-tmux.io` input
 strategies carry a [`:status`](input-output.md#watching-a-pane-and-delivering-text).
 
 A failed command also carries its argv and output:
 
 ```clojure
-{:type :babashka.tmux/error   ; or :babashka.tmux/no-server
+{:type :clj-tmux.core/error   ; or :clj-tmux.core/no-server
  :cmd ["tmux" "-u" "-L" "demo" "-f" "/dev/null" "capture-pane" "-p" "-t" "%9"]
  :exit 1
  :out ""
@@ -15,15 +16,15 @@ A failed command also carries its argv and output:
 ```
 
 Incomplete records and unexpected field counts raise
-`:babashka.tmux/malformed-output` with a `:reason`. The exception omits
+`:clj-tmux.core/malformed-output` with a `:reason`. The exception omits
 the raw field values. If a create command returns malformed IDs, check
 the server state before retrying because the object may already exist.
 
 Timeout exceptions carry `:timeout-ms`, `:cmd` and either
-`:babashka.tmux/timeout` (subprocess) or `:babashka.tmux.control/timeout`
+`:clj-tmux.core/timeout` (subprocess) or `:clj-tmux.control/timeout`
 (control mode).
 
-`no-server?` tests for `:babashka.tmux/no-server`. Object lists are empty
+`no-server?` tests for `:clj-tmux.core/no-server`. Object lists are empty
 when no server is running. Some tmux versions also support command discovery
 without a running server.
 
@@ -31,31 +32,31 @@ without a running server.
 
 | Type | Meaning |
 |---|---|
-| `:babashka.tmux/error` | tmux reported a failure. See `:exit` and `:err`. |
-| `:babashka.tmux/no-server` | No server is listening. |
-| `:babashka.tmux/timeout` | A subprocess call exceeded its timeout. |
-| `:babashka.tmux/malformed-output` | tmux returned an unexpected record. See `:reason`. |
-| `:babashka.tmux/invalid-argument` | The driver rejected an argument before running the command. |
-| `:babashka.tmux/invalid-target` | The target is missing, or is the wrong kind of object for the call. |
-| `:babashka.tmux/unsupported` | This tmux version lacks the command or flag. |
-| `:babashka.tmux/socket-path-too-long` | The socket path exceeds the OS limit. |
-| `:babashka.tmux/pane-not-found` | The exact pane ID no longer exists. |
-| `:babashka.tmux/client-not-found` | No attached client has that name. |
-| `:babashka.tmux/read-only-client` | The client cannot accept input. |
-| `:babashka.tmux/buffer-not-found`, `:babashka.tmux/buffer-exists` | The source of a buffer rename is missing, or its new name is taken. |
-| `:babashka.tmux/mark-failed` | tmux ignored a request to mark a pane. |
-| `:babashka.tmux/missing-env`, `:babashka.tmux/invalid-env` | `locate` could not read a variable. See `:variable`. |
-| `:babashka.tmux/server-changed` | The server differs from the one `TMUX` names. |
-| `:babashka.tmux/inconsistent-snapshot` | The server changed during a snapshot. See `:reason`. |
-| `:babashka.tmux/invalid-batch` | A [batch](formats-and-commands.md#structured-command-batches) has an invalid structure. |
-| `:babashka.tmux/batch-failed` | A batch command failed with an error that has no type of its own. |
-| `:babashka.tmux.control/attach-failed` | The control client could not attach. |
-| `:babashka.tmux.control/closed` | The control connection is closed. |
-| `:babashka.tmux.control/timeout` | A control command exceeded its timeout. |
-| `:babashka.tmux.control/invalid-subscription`, `:babashka.tmux.control/unsupported` | The [subscription](control-mode.md#watching-tmux-formats) is invalid, or tmux lacks the feature. |
-| `:babashka.tmux.io/timeout` | `await` or `next-event` timed out. |
-| `:babashka.tmux.lifecycle/unavailable` | A lifecycle watcher could not read the server. |
+| `:clj-tmux.core/error` | tmux reported a failure. See `:exit` and `:err`. |
+| `:clj-tmux.core/no-server` | No server is listening. |
+| `:clj-tmux.core/timeout` | A subprocess call exceeded its timeout. |
+| `:clj-tmux.core/malformed-output` | tmux returned an unexpected record. See `:reason`. |
+| `:clj-tmux.core/invalid-argument` | The driver rejected an argument before running the command. |
+| `:clj-tmux.core/invalid-target` | The target is missing, or is the wrong kind of object for the call. |
+| `:clj-tmux.core/unsupported` | This tmux version lacks the command or flag. |
+| `:clj-tmux.core/socket-path-too-long` | The socket path exceeds the OS limit. |
+| `:clj-tmux.core/pane-not-found` | The exact pane ID no longer exists. |
+| `:clj-tmux.core/client-not-found` | No attached client has that name. |
+| `:clj-tmux.core/read-only-client` | The client cannot accept input. |
+| `:clj-tmux.core/buffer-not-found`, `:clj-tmux.core/buffer-exists` | The source of a buffer rename is missing, or its new name is taken. |
+| `:clj-tmux.core/mark-failed` | tmux ignored a request to mark a pane. |
+| `:clj-tmux.core/missing-env`, `:clj-tmux.core/invalid-env` | `locate` could not read a variable. See `:variable`. |
+| `:clj-tmux.core/server-changed` | The server differs from the one `TMUX` names. |
+| `:clj-tmux.core/inconsistent-snapshot` | The server changed during a snapshot. See `:reason`. |
+| `:clj-tmux.core/invalid-batch` | A [batch](formats-and-commands.md#structured-command-batches) has an invalid structure. |
+| `:clj-tmux.core/batch-failed` | A batch command failed with an error that has no type of its own. |
+| `:clj-tmux.control/attach-failed` | The control client could not attach. |
+| `:clj-tmux.control/closed` | The control connection is closed. |
+| `:clj-tmux.control/timeout` | A control command exceeded its timeout. |
+| `:clj-tmux.control/invalid-subscription`, `:clj-tmux.control/unsupported` | The [subscription](control-mode.md#watching-tmux-formats) is invalid, or tmux lacks the feature. |
+| `:clj-tmux.io/timeout` | `await` or `next-event` timed out. |
+| `:clj-tmux.lifecycle/unavailable` | A lifecycle watcher could not read the server. |
 
 `with-temp-server` reports setup and cleanup failures with types in the
-`babashka.tmux.impl.scope` namespace, such as
-`:babashka.tmux.impl.scope/startup-failed`.
+`clj-tmux.impl.scope` namespace, such as
+`:clj-tmux.impl.scope/startup-failed`.

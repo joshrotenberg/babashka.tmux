@@ -7,12 +7,12 @@
   ;; Preserve the transport error type and cause. Never include the input
   ;; vectors here, since options may hold private stdin data.
   (ex-info (str "tmux batch command " index ": " (ex-message e))
-           (merge {:type :babashka.tmux/batch-failed} (ex-data e)
+           (merge {:type :clj-tmux.core/batch-failed} (ex-data e)
                   {:index index :status status :completed completed :unsent (vec unsent)})
            e))
 
 (defn- invalid! [message]
-  (throw (ex-info message {:type :babashka.tmux/invalid-batch})))
+  (throw (ex-info message {:type :clj-tmux.core/invalid-batch})))
 
 (defn- prepare [server command]
   (when-not (vector? command)
@@ -39,7 +39,7 @@
     ;; Don't let a known disconnect start a subprocess-only step.
     (when (some-> server :control :closed realized?)
       (throw (batch-error (ex-info "Control connection is closed"
-                                   {:type :babashka.tmux.control/closed})
+                                   {:type :clj-tmux.control/closed})
                           i :not-sent completed (range i size))))
     (try
       (conj completed {:index i :out (impl/run server args opts)})

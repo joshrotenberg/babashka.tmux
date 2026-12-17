@@ -38,7 +38,7 @@
                (t/show-option srv "@scope" {:scope :global}))))
       (finally (fs/delete file))))
   (doseq [opts [{:socket-path "/tmp/unused"} {:socket-name "default"} {:control {}} {:config nil}]]
-    (is (= :babashka.tmux.impl.scope/invalid-options
+    (is (= :clj-tmux.impl.scope/invalid-options
            (:type (ex-data (caught #(t/with-temp-server [_ opts] :unexpected))))))))
 
 (deftest borrowed-server-test
@@ -86,7 +86,7 @@
                                (reset! server srv)
                                (t/new-session! srv {:cmd ["cat"]})
                                (c/with-connection [_ srv {:session "=missing"}] :unexpected)))]
-        (is (= :babashka.tmux.control/attach-failed (:type (ex-data failure))))
+        (is (= :clj-tmux.control/attach-failed (:type (ex-data failure))))
         (is (cleaned? @server))))))
 
 (deftest replacement-test
